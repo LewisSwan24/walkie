@@ -56,10 +56,11 @@ export class FakeS3 extends EventEmitter {
   // `pairing` is what the person at the walkie does with a PAIR request: null (nothing is ever answered), 'yes' or 'no' (answered at once, as
   // if the front or the side key had been pressed), 'ask' (held until confirmPair()), 'lose-reply' (the key is taken but the OK never
   // arrives) or 'wrong-key' (it says OK but keeps another key). A request for the key it already holds is answered OK at once, as the
-  // firmware does. `adpcm`: the HELLO flags say it takes ADPCM. It decodes AUDIO_DOWN by the codec flag whatever the flags say, and sends AUDIO_UP as
+  // firmware does. `relay`: the relay host it holds (NET). `adpcm`: the HELLO flags say it takes ADPCM. It decodes AUDIO_DOWN by the codec flag whatever the flags say, and sends AUDIO_UP as
   // ADPCM once CMD SET_CODEC 1 has come.
-  constructor({ ringBytes = 262144, version = '0.0.0-fake', proto = 1, master = null, nonceS = 0x0a0b0c0d, adpcm = false, pairing = null } = {}) {
+  constructor({ ringBytes = 262144, version = '0.0.0-fake', proto = 1, master = null, nonceS = 0x0a0b0c0d, adpcm = false, pairing = null, relay = null } = {}) {
     super();
+    this.net.relay = relay;
     this.#ringBytes = ringBytes;
     this.#version = version;
     this.#proto = proto;

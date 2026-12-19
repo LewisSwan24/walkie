@@ -249,3 +249,16 @@ test('after a pickup the page copies the fork\'s transcript, not the original\'s
   assert.match(got, /"session":"watch-fork-01"/);
   assert.match(got, /手表上答的/);
 });
+
+test('on a sealed link the bridge asks walkie for its relay, and says when this PC has none, so they could not meet off the cable', async (t) => {
+  const KEY = Buffer.alloc(32, 0x42);
+  const w = await world(t, { s3: { proto: 2, master: KEY, relay: 'r.fly.dev' }, link: { master: KEY, relayHost: () => null } });
+  await until(() => w.lines.some((l) => l.includes('[transport] walkie holds the relay r.fly.dev but this PC has none')), 'the relay hint');
+  assert.ok(w.lines.some((l) => l.endsWith('node bridge/bin/walkie.js relay r.fly.dev --pc-only')));
+});
+
+test('without a pairing key the bridge does not ask walkie for its relay', async (t) => {
+  const w = await world(t, { link: { relayHost: () => null } });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(w.s3.netRequests.length + w.s3.netRefused, 0);
+});

@@ -123,6 +123,7 @@ try {
     openPort: bridgeOpenPort({ port: opts.port ?? null, master, relayHost, log: (line) => con.log(`[transport] ${line}`) }),
     retry: { retryMs: 1000, retryMaxMs: 30_000 },
     master,
+    relayHost: opts.port ? null : relayHost, // --port is the cable alone: no relay to compare
     adpcm: opts.codec === 'adpcm',
     console: con,
     env: parsed.cleanEnv ? cleanEnv(process.env) : process.env,

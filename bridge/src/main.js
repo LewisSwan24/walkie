@@ -14,6 +14,7 @@ import { createConsole } from './console.js';
 import { latestDesktopSession, projectDir } from './handoff/find.js';
 import { readTranscript } from './handoff/transcript.js';
 import { Link } from './link/link.js';
+import { watchRelayMatch } from './link/relay-match.js';
 import { createApprovals } from './perm/approvals.js';
 import { createPermServer } from './perm/server.js';
 import { createSpeech } from './speech/speech.js';
@@ -26,8 +27,10 @@ import { createWebServer } from './web/server.js';
 // The rest are for tests and the dev commands: `start` is the program that stands in for claude, `turn` overrides the turn's
 // timings, `makeNonce` the link's HELLO nonce. `master` is the pairing key, `adpcm` asks for ADPCM audio (see Link).
 // `home` is where `~/.claude` is looked for.
-export async function startBridge({ config, projects, adapters, openPort, store, console: con = createConsole(), start, env, makeNonce, master, adpcm, retry = {}, turn: turnOptions = {}, home = homedir() }) {
+// `relayHost()` is this PC's relay host; with a key, each link that comes up compares it with walkie's (relay-match.js).
+export async function startBridge({ config, projects, adapters, openPort, store, console: con = createConsole(), start, env, makeNonce, master, adpcm, retry = {}, turn: turnOptions = {}, home = homedir(), relayHost = null }) {
   const link = new Link({ openPort, makeNonce, master, adpcm, ...retry });
+  if (master && relayHost) watchRelayMatch({ link, relayHost, log: con.log });
   const approvals = createApprovals({ timeoutMs: config.claude.approvalTimeoutSec * 1000 });
   const server = createPermServer({ decide: (request) => approvals.request(request), log: con.log });
   let manager = null;
