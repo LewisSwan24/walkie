@@ -2,7 +2,7 @@
 // UI and APPROVAL_REQ frames and turns the device's BUTTON and APPROVAL_RES frames into events:
 //
 //   'cancel' 'stop' 'dismiss' 'switching'          a key press that the bridge acts on (BUTTON)
-//   'verdict' {id, allow, reasonFollows}           his answer to the approval on the screen (APPROVAL_RES)
+//   'verdict' {id, allow, reasonFollows}           their answer to the approval on the screen (APPROVAL_RES)
 //
 // The device takes any UI frame as the end of an approval, so while one is on the screen a screen change is kept back and sent
 // when the approval is over. When the device (re)connects, the current screen is sent again: it knows nothing of what came before.

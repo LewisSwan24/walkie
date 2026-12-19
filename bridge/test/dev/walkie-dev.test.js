@@ -214,7 +214,7 @@ test('claude: quit with an approval still on the screen denies it, and nothing i
   const result = run('say !write note.txt\nwait approval 20\nquit\n');
   assert.equal(result.status, 0, result.err);
   assert.match(result.out, /\[approval\] #(\d+) Write[\s\S]*\[approval\] #\1 denied\n/);
-  assert.ok(!existsSync(path.join(project, 'note.txt')), 'the Write that was waiting for his answer did not happen');
+  assert.ok(!existsSync(path.join(project, 'note.txt')), 'the Write that was waiting for their answer did not happen');
 });
 
 test('claude ends by itself: it does not call process.exit() after closing its server and killing claude', (t) => {

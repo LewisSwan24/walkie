@@ -372,7 +372,7 @@ void task(void*) {
 bool begin() {
   M5.Speaker.end();
   auto sc = M5.Speaker.config();
-  sc.magnification = 2;  // with volume 255, the loudest of the variants he compared (spec D9)
+  sc.magnification = 2;  // with volume 255, the loudest of the variants they compared (spec D9)
   M5.Speaker.config(sc);
   auto mc = M5.Mic.config();
   mc.magnification = g_status.micGain.load();

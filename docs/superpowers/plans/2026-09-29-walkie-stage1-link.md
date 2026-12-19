@@ -32,7 +32,7 @@ Plans 2 to 4 are written once the plan before them has landed, so that each can 
 - The bridge opens the port with DTR and RTS low (`hupcl: false`, `rtscts: false`), so opening it never resets the S3, and keeps it open while it runs.
 - Node 24, ESM, `node:test`. In this plan the bridge depends on `serialport` only.
 - The global Python stays standard-library only (it is the watermarks-remover interpreter). pyserial and esptool exist only in PlatformIO's Python, `%USERPROFILE%\.platformio\penv\Scripts\python.exe`.
-- Recorded takes are his voice. They go to `bridge/takes/`, which is gitignored, and are never committed.
+- Recorded takes are their voice. They go to `bridge/takes/`, which is gitignored, and are never committed.
 - `%APPDATA%\walkie\keys.env` holds API keys; nothing in this plan reads it.
 - The repo is `C:\Users\you\Documents\walkie`. Commands are PowerShell, run from the repo root unless a step says otherwise.
 - Every commit message ends with the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -2523,7 +2523,7 @@ Start-Sleep -Seconds 3
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -c "import serial,time; s=serial.Serial(); s.port='COM8'; s.baudrate=115200; s.timeout=0.1; s.dtr=False; s.rts=False; s.open(); time.sleep(3); print(s.read(8192).decode('utf-8','replace')); s.close()"
 ```
 
-Expected: `walkie 0.1.0 running from app1`. His screen shows 「walkie 0.1.0」 and 「运行于 app1」.
+Expected: `walkie 0.1.0 running from app1`. Their screen shows 「walkie 0.1.0」 and 「运行于 app1」.
 
 - [ ] **Step 7: Round trip through on-the-beat**
 
@@ -3579,7 +3579,7 @@ Expected: `[link] walkie 0.1.0: up … s, ring 0 bytes, 16000/24000 Hz`, then fi
 - [ ] **Step 10: Show that opening the port never resets the S3**
 
 Run `node bridge/bin/walkie-dev.js ping 2` three times, a few seconds apart.
-Expected: the uptime in the `[link] walkie` and `pong:` lines keeps growing from run to run and never drops back towards 0. His screen shows 「电脑 已连接」 while a command runs and 「电脑 未连接」 3 s after it ends.
+Expected: the uptime in the `[link] walkie` and `pong:` lines keeps growing from run to run and never drops back towards 0. Their screen shows 「电脑 已连接」 while a command runs and 「电脑 未连接」 3 s after it ends.
 
 - [ ] **Step 11: Commands**
 
@@ -3886,10 +3886,10 @@ const commands = {
 Run: `node tools/flash.mjs`, then `node bridge/bin/walkie-dev.js loopback up`
 Expected: `up: 160000 of 160000 bytes, identical; 250 frames arrived over 4.9x s (sent over 4.98 s)`, then `PASS`.
 
-- [ ] **Step 8: A real take (needs him)**
+- [ ] **Step 8: A real take (needs them)**
 
-Run: `node bridge/bin/walkie-dev.js listen`. He holds the front key, says a sentence and lets go.
-Expected: one line `take 1: … s, peak … (…% of full scale), rms …, clipped …% -> …\bridge\takes\take-….wav`, and 「录音 1 段」 on the screen. The WAV plays back as his voice in any player. End with Ctrl+C.
+Run: `node bridge/bin/walkie-dev.js listen`. They hold the front key, say a sentence and let go.
+Expected: one line `take 1: … s, peak … (…% of full scale), rms …, clipped …% -> …\bridge\takes\take-….wav`, and 「录音 1 段」 on the screen. The WAV plays back as their voice in any player. End with Ctrl+C.
 
 - [ ] **Step 9: Commit**
 
@@ -4196,7 +4196,7 @@ void task(void*) {
 bool begin() {
   M5.Speaker.end();
   auto sc = M5.Speaker.config();
-  sc.magnification = 2;  // with volume 255, the loudest of the variants he compared (spec D9)
+  sc.magnification = 2;  // with volume 255, the loudest of the variants they compared (spec D9)
   M5.Speaker.config(sc);
   auto mc = M5.Mic.config();
   mc.magnification = g_status.micGain.load();
@@ -4422,13 +4422,13 @@ Expected, with a quiet tone audible for 10 s and then for about 2 s and 1 s:
 Run: `node bridge/bin/walkie-dev.js loopback down 60`
 Expected: `down: 2880000 of 2880000 bytes played, CRC matches, 0 underruns, ring peak` close to 2,097,152 bytes, then `PASS`. Once the ring is full, credit follows playback, so nothing overflows.
 
-- [ ] **Step 14: Stops from both ends (needs him for the second)**
+- [ ] **Step 14: Stops from both ends (needs them for the second)**
 
 Run: `node bridge/bin/walkie-dev.js play tone 440 10` and press Ctrl+C after about 3 s.
 Expected: the tone stops at once and the CLI prints `stopped: …` with a byte count near 3 s × 48,000.
 
-Run it again; this time he presses and holds the front key after about 3 s.
-Expected: the tone stops at once and the CLI prints `stopped: …`; when he lets go, the screen's take count goes up by one.
+Run it again; this time they press and hold the front key after about 3 s.
+Expected: the tone stops at once and the CLI prints `stopped: …`; when they let go, the screen's take count goes up by one.
 
 - [ ] **Step 15: Commit**
 
@@ -4520,18 +4520,18 @@ Only one program can hold the S3's port (COM8) at a time: stop the dev CLI befor
 Takes recorded by `listen` are voice recordings; they go to `bridge/takes/`, which git ignores.
 ````
 
-- [ ] **Step 4: Calibrate the mic gain (needs him)**
+- [ ] **Step 4: Calibrate the mic gain (needs them)**
 
-The S3 is on his wrist, or held where a watch sits when he looks at it. For each gain to try:
+The S3 is on their wrist, or held where a watch sits when they look at it. For each gain to try:
 
 Run: `node bridge/bin/walkie-dev.js cmd gain 4`, then `node bridge/bin/walkie-dev.js listen`
-He holds the front key and says 「帮我跑一下 npm test，然后 commit」 at his normal loudness, three times, then Ctrl+C.
+They hold the front key and say 「帮我跑一下 npm test，然后 commit」 at their normal loudness, three times, then Ctrl+C.
 
 The aim is every peak between 25% and 50% of full scale, with `clipped 0.00%` on every take. If a peak is above 50% or anything clipped, try gain 3, then 2. If every peak is below 25%, try 6, then 8. Stop at the first gain whose three takes all land in the band.
 
 - [ ] **Step 5: Make that gain the default**
 
-In `firmware/src/status.h`, change `std::atomic<uint8_t> micGain{4};` to the chosen value (for example `micGain{3};`). Run `node tools/flash.mjs`, then `node bridge/bin/walkie-dev.js listen` without any `cmd gain`, and have him record one more take.
+In `firmware/src/status.h`, change `std::atomic<uint8_t> micGain{4};` to the chosen value (for example `micGain{3};`). Run `node tools/flash.mjs`, then `node bridge/bin/walkie-dev.js listen` without any `cmd gain`, and have them record one more take.
 Expected: that take also lands in the band, and the screen shows the new value after 「麦克风」.
 
 - [ ] **Step 6: Record the result in the spec**
@@ -4539,7 +4539,7 @@ Expected: that take also lands in the band, and the screen shows the new value a
 In `docs/superpowers/specs/2026-09-29-walkie-design.md` §6.2, replace the bullet that begins `- Mic gain: lower \`magnification\`` with one line holding the measured values:
 
 ```markdown
-- Mic gain: `magnification` <gain>, calibrated on <date> in Stage 1 plan 1. At wrist distance his normal speech peaked at <lowest>-<highest>% of full scale over three takes, with nothing clipped.
+- Mic gain: `magnification` <gain>, calibrated on <date> in Stage 1 plan 1. At wrist distance their normal speech peaked at <lowest>-<highest>% of full scale over three takes, with nothing clipped.
 ```
 
 In §10, delete the bullet `- The mic gain value, starting from the estimate of 4.`
@@ -4556,6 +4556,6 @@ git commit -m "Calibrate the mic gain; add the README and one command for every 
 ## After this plan
 
 - The link is done when `npm test` passes and `node bridge/bin/walkie-dev.js loopback` prints `PASS` on the S3.
-- Plan 2 (speech) starts from the takes in `bridge/takes/`. Its first check is §10's open question: does `gpt-transcribe` still get his sentence right at wrist distance with the new gain? Plan 2 also calibrates the loudness chain's makeup gain with `marin` through `walkie-dev play`, and settles the Gemini fallback.
+- Plan 2 (speech) starts from the takes in `bridge/takes/`. Its first check is §10's open question: does `gpt-transcribe` still get their sentence right at wrist distance with the new gain? Plan 2 also calibrates the loudness chain's makeup gain with `marin` through `walkie-dev play`, and settles the Gemini fallback.
 - Plan 3 (Claude) owns §10's HTTP permission MCP and the ~40K cache re-writes.
 - Plan 4 defines the reserved frame types (UI, BUTTON, APPROVAL_REQ, APPROVAL_RES) and the TEST ops spec §6.2 lists (press, hold, inject audio, snap the screen), and replaces the diagnostic screen and the talk-key handling in `main.cpp` with the state machine from spec §6.2.

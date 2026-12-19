@@ -21,7 +21,7 @@ export function buildTranscript(entries, since) {
     const content = entry.message?.content;
     if (entry.type === 'user') {
       const said = textOf(content).trim();
-      if (!said) continue; // a tool's result, not something he said
+      if (!said) continue; // a tool's result, not something they said
       turns += 1;
       lines.push(`你：${said}`);
       continue;

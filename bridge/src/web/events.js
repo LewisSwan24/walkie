@@ -1,4 +1,4 @@
-// One line of a session file as what the live page shows (the PC handoff spec, 4.3): what he said, what Claude answered, the
+// One line of a session file as what the live page shows (the PC handoff spec, 4.3): what they said, what Claude answered, the
 // tool it is using and when that tool is done.
 import { extractVoice } from '../claude/voice.js';
 import { isTurn, textOf, toolUses } from '../handoff/entries.js';
