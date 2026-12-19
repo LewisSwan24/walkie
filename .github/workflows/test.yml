@@ -1,0 +1,69 @@
+# Every check that needs no M5StickS3, microphone or relay: the bridge, tools, relay and firmware host tests,
+# and a build of the firmware. Windows, because the bridge is Windows-first (taskkill, %APPDATA%, Windows Terminal).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: bridge, tools, relay and firmware host tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            bridge/package-lock.json
+            relay/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # tools/test/guard.test.mjs runs firmware/guard.py with PlatformIO's own Python, which it looks for in
+      # ~/.platformio/penv; without it those two tests are skipped.
+      - name: PlatformIO's Python, where the tools expect it
+        shell: pwsh
+        run: |
+          python -m venv "$HOME/.platformio/penv"
+          & "$HOME/.platformio/penv/Scripts/python.exe" -m pip install --quiet platformio==6.2.0
+      - run: npm ci --prefix bridge
+      - run: npm ci --prefix relay
+      - name: npm test (bridge, tools, relay, then firmware host tests with g++)
+        run: npm test
+
+  firmware:
+    name: firmware build (no upload)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+      - name: PlatformIO
+        shell: pwsh
+        run: |
+          python -m venv "$HOME/.platformio/penv"
+          & "$HOME/.platformio/penv/Scripts/python.exe" -m pip install --quiet platformio==6.2.0
+      # A build only: upload goes through tools/flash.mjs and needs the S3 on USB.
+      - name: pio run
+        shell: pwsh
+        run: '& "$HOME/.platformio/penv/Scripts/pio.exe" run -d firmware -e sticks3'
