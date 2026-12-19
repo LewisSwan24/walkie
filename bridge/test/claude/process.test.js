@@ -287,3 +287,10 @@ test('kill ends the tree of this pid, and the pid is the child\'s', async () => 
   await proc.kill();
   assert.deepEqual(killed, [4242]);
 });
+
+test('a fork resumes the session as a copy: --fork-session comes after --resume, and without a session there is nothing to fork', () => {
+  const plain = claudeArgs(ARGS);
+  assert.deepEqual(claudeArgs({ ...ARGS, resume: 'abc-123', fork: true }), [...plain, '--resume', 'abc-123', '--fork-session']);
+  assert.deepEqual(claudeArgs({ ...ARGS, fork: true }), plain);
+  assert.deepEqual(claudeArgs({ ...ARGS, resume: 'abc-123', fork: false }), [...plain, '--resume', 'abc-123']);
+});

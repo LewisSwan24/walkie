@@ -189,3 +189,33 @@ test('without a file the state is kept in memory and nothing is written or repor
   assert.equal(store.sessionId('walkie'), null);
   assert.deepEqual(report.list, []);
 });
+
+const SINCE = '2026-10-04T08:00:00.000Z';
+
+test('a handoff survives a restart, a new one replaces it, and clearing it is saved', (t) => {
+  const { file } = sandbox(t);
+  const first = createStateStore({ file });
+  assert.equal(first.handoff('walkie'), null);
+  first.setHandoff('walkie', { from: ID_A, session: ID_B, since: SINCE });
+  assert.deepEqual(createStateStore({ file }).handoff('walkie'), { from: ID_A, session: ID_B, since: SINCE });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).handoffs, { walkie: { from: ID_A, session: ID_B, since: SINCE } });
+  first.setHandoff('walkie', { from: ID_B, session: ID_A, since: SINCE });
+  assert.equal(createStateStore({ file }).handoff('walkie').from, ID_B);
+  first.clearHandoff('walkie');
+  assert.equal(createStateStore({ file }).handoff('walkie'), null);
+  assert.equal('handoffs' in JSON.parse(readFileSync(file, 'utf8')), false, 'a file with no handoff looks as it did before handoffs');
+});
+
+test('a handoff with an id that is not one, or a time that is not one, is neither kept nor loaded', (t) => {
+  const { file } = sandbox(t);
+  const store = createStateStore({ file });
+  store.setHandoff('walkie', { from: '--x', session: ID_B, since: SINCE });
+  store.setHandoff('walkie', { from: ID_A, session: ID_B, since: 'yesterday' });
+  assert.equal(store.handoff('walkie'), null);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ project: 'walkie', sessions: {}, handoffs: { walkie: { from: ID_A, session: 7, since: SINCE }, beta: { from: ID_A, session: ID_B, since: SINCE }, gamma: null } }));
+  const loaded = createStateStore({ file });
+  assert.equal(loaded.handoff('walkie'), null);
+  assert.equal(loaded.handoff('gamma'), null);
+  assert.deepEqual(loaded.handoff('beta'), { from: ID_A, session: ID_B, since: SINCE });
+});

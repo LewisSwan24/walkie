@@ -9,7 +9,7 @@ export const DRAIN_MS = 200; // how long output may still arrive after the proce
 export const PERMISSION_TOOL = 'mcp__walkie__approve';
 
 // The arguments after the command, as in spec 6.4. The MCP config is one JSON argument: nothing here passes through a shell.
-export function claudeArgs({ model, mcpUrl, mcpToken, resume = null }) {
+export function claudeArgs({ model, mcpUrl, mcpToken, resume = null, fork = false }) {
   const mcpConfig = { mcpServers: { walkie: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${mcpToken}` } } } };
   return [
     '-p',
@@ -22,6 +22,7 @@ export function claudeArgs({ model, mcpUrl, mcpToken, resume = null }) {
     '--permission-prompt-tool', PERMISSION_TOOL,
     '--append-system-prompt', VOICE_RULES,
     ...(resume ? ['--resume', resume] : []),
+    ...(resume && fork ? ['--fork-session'] : []), // a copy of the session with its own id: the one resumed is never written to
   ];
 }
 
