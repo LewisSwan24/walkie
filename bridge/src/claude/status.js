@@ -66,7 +66,7 @@ export function spokenElapsed(ms) {
   return `${s}秒`;
 }
 
-// The sentence for the `status` intent, in the language he speaks to the device (like the other fixed phrases).
+// The sentence for the `status` intent, in the language they speak to the device (like the other fixed phrases).
 //   project    the active project's name
 //   running    a claude process is alive
 //   busy       a turn is under way

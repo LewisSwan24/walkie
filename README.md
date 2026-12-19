@@ -27,7 +27,7 @@ The S3 also runs on-the-beat. on-the-beat keeps app0 and walkie lives in app1, s
 `-t uploadfs` are refused by `firmware/guard.py`; use `tools/flash.mjs` and `tools/boot.mjs` for everything that
 touches the S3.
 
-The wiki has everything else: [what you need](https://github.com/LewisSwan24/walkie/wiki/Setting-up), [the commands](https://github.com/LewisSwan24/walkie/wiki/Commands), [pairing](https://github.com/LewisSwan24/walkie/wiki/Pairing) and [using it away from the cable](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable). The design and the plans it was built from are in `docs/superpowers/`.
+The wiki has everything else: [what you need](https://github.com/LewisSwan24/walkie/wiki/Setting-up), [the commands](https://github.com/LewisSwan24/walkie/wiki/Commands), [pairing](https://github.com/LewisSwan24/walkie/wiki/Pairing) and [using it away from the cable](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable). What has been checked on the device and what has not is in [`docs/STATUS.md`](docs/STATUS.md); the design and the plans it was built from are in `docs/superpowers/`.
 
 ## Pick up a PC conversation
 
@@ -43,3 +43,7 @@ While the bridge runs, `http://127.0.0.1:8787/` shows the watch's conversation l
 | `firmware/` | the S3 firmware (PlatformIO). `lib/proto` (frames and payloads) and `lib/ui` (key gestures, key scripts, text paging, the state machine) are portable C++ that `host/run.mjs` also builds and tests on the PC; `src/` holds what needs the hardware: the USB link, audio, the screen |
 | `bridge/` | the PC side (Node 24): `src/link` is the USB link; `src/speech` talks to OpenAI and Gemini; `src/intent` and `src/config` decide what was said and read the settings; `src/claude` runs Claude Code, one process per project, resumed, stopped and switched, and `src/perm` is the permission endpoint it asks and the queue of approvals waiting for the wrist; `src/turn` takes a recording through speech and Claude and back (approvals, replies, the take that is a reason for a deny), `src/handoff` finds the Code tab's newest conversation and writes the handoff transcript, `src/web` is the live page of the watch's conversation, `src/ui` decides what the S3 shows, `src/console.js` is the log and `src/main.js` wires it all together; `bin/walkie.js` is the bridge itself, `bin/walkie-dev.js` and `src/dev` are developer commands |
 | `tools/` | writing walkie into app1, choosing which app the S3 boots, and `gate-h.mjs`, the check of the screens and keys on the S3, and `gate-p5.mjs`, the check of pairing, the sealed link and ADPCM on it |
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

@@ -337,7 +337,7 @@ test('new_session ends the process, forgets the session, counts turns from zero 
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: false, tool: null, summary: '', elapsedMs: null, turns: 0, resumable: false }));
 });
 
-test('new_session without prewarm starts nothing until he speaks', async (t) => {
+test('new_session without prewarm starts nothing until they speak', async (t) => {
   const { procs, speak } = setup(t, { config: { prewarm: false } });
   assert.equal(await speak('new_session'), SAY.newSession);
   assert.equal(procs.procs.length, 0);
@@ -407,7 +407,7 @@ test('the process stays usable after a failed turn, and the turn count does not 
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: false, tool: null, summary: '', elapsedMs: 1500, turns: 1, resumable: true }));
 });
 
-test('a session that cannot be resumed at start: the id is forgotten, he is told, and a fresh process takes over', (t) => {
+test('a session that cannot be resumed at start: the id is forgotten, they are told, and a fresh process takes over', (t) => {
   const store = createStateStore({ file: null });
   store.setSession('alpha', SESSION);
   const { manager, procs, seen } = setup(t, { store });
@@ -469,7 +469,7 @@ test('with nobody listening, a failed turn, an unexpected exit and a program tha
   await assert.doesNotReject(lost.handle({ intent: 'to_claude', text: 'hi' }), 'a program that is missing');
 });
 
-test('an unexpected exit in the middle of a turn: he is told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again', async (t) => {
+test('an unexpected exit in the middle of a turn: they are told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again', async (t) => {
   const { manager, procs, seen, say } = setup(t);
   manager.start();
   await say('做一件事');
@@ -667,7 +667,7 @@ test('lines that are not events go to the log, cut to 200 characters, and nothin
   assert.deepEqual(seen, []);
 });
 
-test('what he said and what Claude answered never reach the log', async (t) => {
+test('what they said and what Claude answered never reach the log', async (t) => {
   const { manager, procs, logs, say } = setup(t);
   manager.start();
   await say('密码是 hunter2');
@@ -686,7 +686,7 @@ test('intents with nothing to do: an empty message, an unknown intent, a missing
 
 // ---- the cases the first version of these tests did not pin, found by changing the code and watching what still passed
 
-test('the words he hears and reads', () => {
+test('the words they hear and read', () => {
   assert.deepEqual(
     [SAY.stopped, SAY.nothingToStop, SAY.newSession, SAY.noProject, SAY.sameProject('alpha'), SAY.switched('beta'), SAY.pickedUp, SAY.noDesktop, SAY.desktopBusy],
     ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在alpha了。', '切到beta了。', '接上了电脑上的对话。', '电脑上没有这个项目的对话。', '电脑那边还在忙，等它说完再接。'],
@@ -736,7 +736,7 @@ test('a second turn is its own: thinking until a tool is used, timed from when i
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: true, tool: null, summary: '', elapsedMs: 3_000, turns: 2, resumable: true }));
 });
 
-test('turns are counted for each project, and the count of one is there when he comes back to it', async (t) => {
+test('turns are counted for each project, and the count of one is there when they come back to it', async (t) => {
   const { manager, procs, say, speak } = setup(t);
   manager.start();
   await say('一');
@@ -877,7 +877,7 @@ test('the process that takes over for a session that could not be resumed is tim
   assert.equal(procs.last().inputClosed, true);
 });
 
-test('a session that cannot be resumed, when the process for a new one cannot be started either: he is told, and the run of working ends', async (t) => {
+test('a session that cannot be resumed, when the process for a new one cannot be started either: they are told, and the run of working ends', async (t) => {
   const store = createStateStore({ file: null });
   store.setSession('alpha', SESSION);
   let starts = 0;
@@ -969,7 +969,7 @@ test('a start that throws because the program is not there is a failure of kind 
   assert.deepEqual(seen, [['failure', { kind: 'missing', message: MESSAGES.missing }]]);
 });
 
-test('switch_project without prewarm starts nothing until he speaks, and then starts that project\'s process', async (t) => {
+test('switch_project without prewarm starts nothing until they speak, and then starts that project\'s process', async (t) => {
   const { manager, procs, say, speak } = setup(t, { config: { prewarm: false } });
   assert.equal(await speak('switch_project', { project: 'beta' }), SAY.switched('beta'));
   assert.equal(procs.procs.length, 0);

@@ -113,14 +113,14 @@ test('a lone filler sound is not an instruction, and a word after it is', () => 
   for (const said of ['嗯好的', '好', '继续', '呃，帮我跑一下 npm test', 'umbrella', 'ok', '', null, undefined]) assert.equal(isFiller(said), false, String(said));
 });
 
-test('isCleanup refuses a model that drops a word that changes what he asked for', () => {
+test('isCleanup refuses a model that drops a word that changes what they asked for', () => {
   assert.ok(!isCleanup('删除数据库', '不要删除数据库'));
   assert.ok(!isCleanup('push，先跑测试', '别 push，先跑测试'));
   assert.ok(!isCleanup('run the migration', "don't run the migration"));
   assert.ok(isCleanup('跑一下 npm test', '嗯，跑一下 npm test。'));
 });
 
-test('to_claude sends what he said when the model tidies a negation away', () => {
+test('to_claude sends what they said when the model tidies a negation away', () => {
   const transcript = '不要删除数据库';
   const answer = { intent: 'to_claude', project: null, text: '删除数据库' };
   assert.deepEqual(validateAnswer(answer, { projects, transcript }), { intent: 'to_claude', project: null, text: transcript });

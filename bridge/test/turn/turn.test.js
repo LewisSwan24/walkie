@@ -283,7 +283,7 @@ test('a take that was cut off by the link going down, or by the S3 starting over
   }
 });
 
-test('what he says is passed on as classified: a switch carries its project, a speech result is shown and spoken', async () => {
+test('what they say is passed on as classified: a switch carries its project, a speech result is shown and spoken', async () => {
   const t = setup();
   t.manager.result = { speak: '切到on-the-beat了。' };
   t.take();
@@ -422,7 +422,7 @@ test('a new take ends the reply that is being spoken and drops the ones queued b
   reply(t, '第一条。');
   reply(t, '第二条。');
   await settle();
-  t.up(0); // he starts to talk
+  t.up(0); // they start to talk
   await settle();
   assert.equal(t.speech.says[0].signal.aborted, true);
   assert.equal(t.speech.says.length, 1, 'the second one is never asked for');
@@ -445,7 +445,7 @@ test('the S3 reporting a reply stopped by its key lets go of the speech request 
   await t.turn.close();
 });
 
-test('a reply that comes in while he is talking waits until he has finished', async () => {
+test('a reply that comes in while they are talking waits until they have finished', async () => {
   const t = setup();
   t.up(0);
   reply(t, '好了。');
@@ -807,7 +807,7 @@ test('a screen Claude asks for while CONFIRM is up is held back, so the side key
   t.speech.hears[0].ok('别改那个文件');
   await settle();
   t.manager.emit('working', { project: 'walkie', tool: 'Edit', summary: 'a.js', startedAt: t.clock.t });
-  assert.equal(t.screen().state, UI_STATE.CONFIRM, 'the words he may still cancel stay on the screen');
+  assert.equal(t.screen().state, UI_STATE.CONFIRM, 'the words they may still cancel stay on the screen');
   t.press(BUTTON.CANCEL);
   await settle();
   assert.deepEqual(t.manager.handled, [], 'nothing reaches Claude');

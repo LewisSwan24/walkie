@@ -7,7 +7,7 @@ const TERMS = ['Claude', 'npm', 'git', 'commit', 'PlatformIO', 'on-the-beat'];
 
 const state = ({ currentProject, busy }) => `Current project: ${currentProject ?? 'none'}. Claude is ${busy ? 'working' : 'idle'}.`;
 
-// A hint for the transcription model: project names and the technical words he mixes into Mandarin.
+// A hint for the transcription model: project names and the technical words they mix into Mandarin.
 export function transcriptionPrompt(projects) {
   const words = [...new Set([...projectWords(projects), ...TERMS])];
   return `程序员对着 Claude Code 说的普通话，夹杂英文技术词。常见词：${words.join('、')}。`;
@@ -16,7 +16,7 @@ export function transcriptionPrompt(projects) {
 export function classifyPrompt({ projects, currentProject = null, busy = false }) {
   return `You classify one utterance spoken to a wrist voice remote for Claude Code.
 intent is one of: ${INTENTS.join(', ')}.
-pick_up: carry on the conversation he was having with Claude on the PC (接上电脑, 接着电脑上的对话).
+pick_up: carry on the conversation they were having with Claude on the PC (接上电脑, 接着电脑上的对话).
 Use a command intent only when the WHOLE utterance is that command; any request for work on code, files or services is to_claude,
 even if it contains words like 停止, 切换, 继续 or 压缩.
 Projects (name: aliases): ${projectTable(projects)}.

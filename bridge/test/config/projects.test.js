@@ -9,7 +9,7 @@ const LIST = [
   { name: 'walkie', aliases: ['语音助手'], path: 'C:/p/walkie' },
 ];
 
-// bridge/projects.json is his own and not committed; the example that is committed must load as it stands.
+// bridge/projects.json is their own and not committed; the example that is committed must load as it stands.
 test('the committed bridge/projects.example.json is valid', () => {
   const projects = loadProjects({ file: fileURLToPath(new URL('../../projects.example.json', import.meta.url)) });
   assert.ok(projects.length >= 1);

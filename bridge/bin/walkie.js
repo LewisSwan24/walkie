@@ -45,6 +45,12 @@ const USAGE = `usage: node bridge/bin/walkie.js [--port COMx] [--command json] [
                     it was said, wait for the whole turn (speech, Claude, the reply spoken) and stop. Calls the speech APIs
                     and runs the real claude. Exit code 0 when Claude replied or the words were a command for walkie.`;
 
+// --help or -h alone: the usage, and nothing else is loaded or opened.
+if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) {
+  console.log(USAGE);
+  process.exit(0);
+}
+
 let parsed;
 try {
   parsed = parseWalkieCommand(process.argv.slice(2));

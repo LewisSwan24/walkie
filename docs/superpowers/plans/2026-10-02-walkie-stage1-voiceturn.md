@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One whole voice turn on the S3, from the key to the speaker. He holds the front key and speaks; the S3 shows that it is listening, what it heard and what Claude is doing; the reply is shown as text and spoken; a tool call that needs his yes or no asks on the screen and the two keys answer it, a held front key adding a spoken reason to a no; and both keys held for three seconds switch the S3 back to on-the-beat. The last tasks run all of it on the real S3, ending with a recorded utterance fed in as the microphone through OpenAI and the real `claude`.
+**Goal:** One whole voice turn on the S3, from the key to the speaker. They hold the front key and speak; the S3 shows that it is listening, what it heard and what Claude is doing; the reply is shown as text and spoken; a tool call that needs their yes or no asks on the screen and the two keys answer it, a held front key adding a spoken reason to a no; and both keys held for three seconds switch the S3 back to on-the-beat. The last tasks run all of it on the real S3, ending with a recorded utterance fed in as the microphone through OpenAI and the real `claude`.
 
 **Architecture:** On the firmware, the screen logic is pure C++ in `firmware/lib/ui` and is compiled and tested on the PC like the protocol is: `gesture` and `keyscript` turn the two key states into taps, holds and chords, `text` makes any bytes into lines of at most 30 cells, and `machine` is the state machine that decides the screen and the actions (talk, stop, answer, switch) from gestures and from what the PC sent. `screen.cpp` draws a `ui::View` through an off-screen canvas, which TEST SNAP can read back, and `main.cpp`'s UI loop joins keys, machine, link and audio. On the bridge, `ui` owns what the S3's screen shows and the approval over it, `turn` joins the device, the speech chain, the session manager and the approvals queue into one voice turn, `startBridge` wires everything and `bin/walkie.js` runs it, `console` prints it, and `walkie-dev` gains `press`, `ui`, `snap` and `inject` so that every screen and a whole turn can be driven and looked at with nobody touching the S3.
 
@@ -17,22 +17,22 @@
 3. **Claude** (landed 2026-10-01): the session manager, the permission MCP over HTTP, `<voice>` extraction.
 4. **The voice turn** (this plan): the firmware's state machine, screens, key gestures, approvals and SWITCH_CONFIRM, the remaining TEST hooks, and the bridge's `ui`, `turn`, `console` and `main`, which join everything into one voice turn.
 
-Tasks 1 to 11 are code, host tests and a firmware build: they need no S3, no network and no `claude`, and each can go to a worker. Task 12 puts the firmware on the real S3 and runs the screens and keys on it; Task 13 is the end-to-end gates and is mostly him. Both are main-thread work. Task 14 edits the README, the spec and `frames.md`.
+Tasks 1 to 11 are code, host tests and a firmware build: they need no S3, no network and no `claude`, and each can go to a worker. Task 12 puts the firmware on the real S3 and runs the screens and keys on it; Task 13 is the end-to-end gates and is mostly them. Both are main-thread work. Task 14 edits the README, the spec and `frames.md`.
 
-**How this plan was checked.** Plan 4 was built once, task by task, before it was written down. The code blocks below are those commits' files, and each task's *Expected* lines are what the commands printed when its tests were put on the commit before it (red) and the rest of its files after them (green) in a clean clone. Replaying the whole plan onto the commit that plan 3 landed on (`bd36963`) gives, task by task, the tree of the original commits, and the S3 has run the result: gate H (Task 12, 11 scenes), gate I (the whole turn through OpenAI and the real `claude`), gate J (the same through Gemini with OpenAI refused) and gate K (SWITCH_CONFIRM by hand), each with his fresh yes. Task 13 records what they printed so that they can be run again.
+**How this plan was checked.** Plan 4 was built once, task by task, before it was written down. The code blocks below are those commits' files, and each task's *Expected* lines are what the commands printed when its tests were put on the commit before it (red) and the rest of its files after them (green) in a clean clone. Replaying the whole plan onto the commit that plan 3 landed on (`bd36963`) gives, task by task, the tree of the original commits, and the S3 has run the result: gate H (Task 12, 11 scenes), gate I (the whole turn through OpenAI and the real `claude`), gate J (the same through Gemini with OpenAI refused) and gate K (SWITCH_CONFIRM by hand), each with their fresh yes. Task 13 records what they printed so that they can be run again.
 
 The new code was also attacked by hand: a condition inverted, a boundary moved by one, a step left out, one mutant at a time, and the tests run against each. Every mutant that survived got a test, in the task that owns the code, before this plan was written, except nine in the firmware that change nothing a test can see. Four are guards that only keep a read inside the buffer while the check after them refuses the same payload (`parseKeys`' `n < 1`, the two header-length forms in `parseUi`, `parseApprovalReq`'s `n < 3`). Five are in the state machine: `Listening` above `Offline` in `screen()` (a live talk cannot exist offline, the link loss drops it), `answer`'s `reasonFollows` (no caller passes true: the reason's verdict is pushed by the end of the take), the resets of `page_` and `hasElapsed_` in `clearBase` (`onUi` sets both before anything reads them) and `switching_ = false` on opening SWITCH_CONFIRM (switching implies it is open).
 
 ## Global Constraints
 
-- **The S3, the network and the real `claude` are touched only in Tasks 12 and 13, and each action only with his fresh yes.** Opening COM8 or writing to it, a live OpenAI or Gemini call, and a run of the real `claude` each use his hardware, his keys or his quota. Before each such step ask him with the AskUserQuestion tool and say exactly what will be called, what it costs and which session it leaves in history. Only a clear yes in that answer counts: not 「继续」, not an earlier yes, not a yes for another run. A re-run after a fix is a new question. Tasks 1 to 11 contain no step that does any of this.
+- **The S3, the network and the real `claude` are touched only in Tasks 12 and 13, and each action only with their fresh yes.** Opening COM8 or writing to it, a live OpenAI or Gemini call, and a run of the real `claude` each use their hardware, their keys or their quota. Before each such step ask them with the AskUserQuestion tool and say exactly what will be called, what it costs and which session it leaves in history. Only a clear yes in that answer counts: not 「继续」, not an earlier yes, not a yes for another run. A re-run after a fix is a new question. Tasks 1 to 11 contain no step that does any of this.
 - **`%APPDATA%\walkie\keys.env` is never read, listed or printed.** `OPENAI_API_KEY` and `GEMINI_API_KEY` of the same name in the environment win over the file (`loadKeys`), which is how gate J refuses OpenAI without touching the file.
 - **The S3 is flashed only by `node tools/flash.mjs`** (spec 6.7), which reads the partition table first, refuses unless it matches §3 and writes app1 and otadata only; `pio run -t upload` is routed to it, `-t erase` and `uploadfs` are refused, and `pio test` is never run against the S3. Nothing writes 0x0, 0x8000, app0 or NVS. A step that leaves the S3 in app0 ends with `node tools/boot.mjs app1`.
 - **Keys and screens, from spec 6.2.** KEY1 is the front key (G11), KEY2 the side key (G12). A press released within 300 ms is short; 300 ms or more is a hold. Both keys down within 150 ms of each other is a chord, which never starts a talk. Side held 1 s in WORKING stops Claude. Both keys held 3 s open SWITCH_CONFIRM and the front key confirms. In APPROVAL the front key allows, the side key denies, and a held front key denies and records a spoken reason. The display is 240x135 with the font `efontCN_16`: 8 pixels to an ASCII character, 16 to a Chinese one, so a line is 30 cells; the layout is a 16-pixel header, six lines of body (five in APPROVAL) and a 16-pixel hint line.
 - **Limits on the wire.** A payload is at most 1024 bytes (`MAX_PAYLOAD`). UI text is cut at 900 bytes, an approval preview at 900 bytes (spec: 300 characters), a tool name at 64 and a project name at 60; a cut is made on a character and ends with `…`. A key script has 1 to 16 steps of at most 65535 ms. TEST MIC_PCM carries 2 to 1000 bytes, an even number. The firmware's inject FIFO holds `1u << 19` bytes, 16.4 s at 16 kHz.
 - **The S3 never parses free text.** UI, APPROVAL_REQ and the TEST payloads are binary with fixed layouts (`protocol/frames.md`, `protocol/vectors.json`); its own logs leave as LOG frames. Every parser refuses a payload that is cut short and skips a field it does not know.
 - **The firmware's pure code (`firmware/lib/ui`, `firmware/lib/proto`) includes no Arduino or M5 header, allocates nothing, writes only into buffers it is given and never writes past them.** It compiles under `-Wall -Wextra -Werror` as C++11. Time is `uint32_t` milliseconds and may wrap: every comparison is `(int32_t)(a - b)`.
-- **What he says does not reach a log line.** Log lines (`log()`, the S3's LOG frames) carry what happened, with ids, sizes and times, never his words or Claude's text. His words and the replies reach the screen, the speaker and the console's own `[heard]`, `[reply]` and `[approval]` lines, which exist to show them.
+- **What they say does not reach a log line.** Log lines (`log()`, the S3's LOG frames) carry what happened, with ids, sizes and times, never their words or Claude's text. Their words and the replies reach the screen, the speaker and the console's own `[heard]`, `[reply]` and `[approval]` lines, which exist to show them.
 - **Frames are lost on this link, and the code expects it** (measured 2 Oct 2026, Task 13): PC to S3, 283 MIC_PCM frames handed to the port at once lost 50 (the S3's receive queue is 16 KB), four frames then a 5 ms pause lost none; S3 to PC, about one frame of about 1 KB in a thousand arrives damaged, for a cause that was not found. So the recording is paced into the S3 (`injectTake`, Task 11) and a snapshot is asked for again (`takeSnap`, Task 12). A lost BUTTON or APPROVAL_RES is not recovered: an approval then falls back on its 55 s deny.
 - **`walkie` is never run without `--command` in a test or a smoke run.** `claude.prewarm` defaults to true, so a bare `bridge/bin/walkie.js` starts the real `claude` for the active project. The stand-in is `bridge/test/claude/fake-claude.js`, and its path is given to node as `C:/…`, not the `/c/…` that Git Bash prints.
 - Node 24, ESM, `node:test`. The bridge's dependencies stay `serialport` alone. A test that depends on a time limit uses an injected clock or `sleep`, or `t.mock.timers`; no unit test waits in real time. The one exception is `bridge/test/claude/process-real.test.js`, from plan 3, whose 3 MB test now and then fails with `EPERM` while it removes its temporary folder when the whole suite runs at once; it passes alone and on a second run (deferred in plan 3).
@@ -54,9 +54,9 @@ Task 14 records each of these in the spec.
 
 What a person using this is most likely to meet, that the spec does not spell out. Each line names the tests that pin it, titled in the task that owns the code.
 
-1. **Text that does not fit or cannot be drawn:** a reply of thousands of characters, a long word with no space, emoji and symbols the font lacks, control characters, malformed UTF-8, a character of four bytes at the cut. He sees the head of it cut on a character, a `?` for what the font cannot draw, a REPLY in pages he turns with the side key, and the console has all of it; nothing overruns a buffer or throws. Pinned in Task 1 by `text that fits is left alone, and text that does not is cut on a character with an ellipsis` and `a character of four bytes is never split`; in Task 3 by `sanitizeTurnsWhatTheFontCannotDrawIntoAQuestionMark`, `sanitizeNeverWritesPastItsBufferOrEndsInHalfACharacter` and `wrapAlwaysMakesProgressEvenWhenACharacterIsWiderThanTheLine`; in Task 4 by `aHugeTextIsKeptWithinTheBuffersAndTheLineLimit`; in Task 7 by `text that is too long for a frame is cut on a character and never makes show throw`.
+1. **Text that does not fit or cannot be drawn:** a reply of thousands of characters, a long word with no space, emoji and symbols the font lacks, control characters, malformed UTF-8, a character of four bytes at the cut. They see the head of it cut on a character, a `?` for what the font cannot draw, a REPLY in pages they turn with the side key, and the console has all of it; nothing overruns a buffer or throws. Pinned in Task 1 by `text that fits is left alone, and text that does not is cut on a character with an ellipsis` and `a character of four bytes is never split`; in Task 3 by `sanitizeTurnsWhatTheFontCannotDrawIntoAQuestionMark`, `sanitizeNeverWritesPastItsBufferOrEndsInHalfACharacter` and `wrapAlwaysMakesProgressEvenWhenACharacterIsWiderThanTheLine`; in Task 4 by `aHugeTextIsKeptWithinTheBuffersAndTheLineLimit`; in Task 7 by `text that is too long for a frame is cut on a character and never makes show throw`.
 2. **The cable comes out, or the S3 restarts, in the middle of a take, a reply or an approval.** The S3 shows OFFLINE and drops the talk and the approval it had; the bridge does not glue the half take to the next one, a reply that cannot be played does not stop the next, and when the S3 is back it is sent the screen again, the approval included. With no S3 on USB the bridge runs on and says so once. Pinned in Task 4 by `loosingTheLinkEndsATalkClearsAnApprovalAndForgetsTheOldScreen` and `anApprovalIsClearedWhenTheLinkGoes`; in Task 7 by `when the device (re)connects, the screen is sent again, the approval if there is one`; in Task 8 by `a take that was cut off by the link going down, or by the S3 starting over, is not glued to the next one` and `a reply that cannot be played because the S3 went away is logged and does not stop the next`; in Task 9 by `with no S3 on USB the bridge runs on, says so once, and closes cleanly`.
-3. **He talks while a reply is being spoken, or says two things quickly.** The reply stops at his first frame and the ones queued behind it are dropped; a reply that arrives while he is talking waits for him to finish; two takes are heard one after the other and answered in order; the S3 reporting that its key stopped a reply lets go of the speech and the queue. A prepared take does not cut a reply that is playing until the take is committed. Pinned in Task 8 by `a new take ends the reply that is being spoken and drops the ones queued behind it`, `a reply that comes in while he is talking waits until he has finished`, `takes are heard in the order they were made, one at a time` and `the S3 reporting a reply stopped by its key lets go of the speech request and the queue`; in Task 5 by `audioAPreparedTakeLeavesAPlayingReplyAloneUntilItIsCommitted`.
+3. **They talk while a reply is being spoken, or say two things quickly.** The reply stops at their first frame and the ones queued behind it are dropped; a reply that arrives while they are talking waits for them to finish; two takes are heard one after the other and answered in order; the S3 reporting that its key stopped a reply lets go of the speech and the queue. A prepared take does not cut a reply that is playing until the take is committed. Pinned in Task 8 by `a new take ends the reply that is being spoken and drops the ones queued behind it`, `a reply that comes in while they are talking waits until they have finished`, `takes are heard in the order they were made, one at a time` and `the S3 reporting a reply stopped by its key lets go of the speech request and the queue`; in Task 5 by `audioAPreparedTakeLeavesAPlayingReplyAloneUntilItIsCommitted`.
 4. **A no with a spoken reason, in every order it can arrive.** The verdict can come before or after the take, while the reason is still being transcribed, or the reason is not understood, or never comes: it is a plain denial after `reasonWaitMs`, and Claude is never left holding the approval. A reason that comes after its approval was answered, or with no approval waiting, is an ordinary take. Pinned in Task 8 by `denying with a spoken reason: the verdict first, then the take`, `denying with a spoken reason: the take first, then the verdict`, `the verdict can come while the reason is still being transcribed`, `a reason that was not heard denies without one`, `a reason that never comes does not hold the approval: after reasonWaitMs it is denied without one`, `a reason that comes after its approval was answered is an ordinary take` and `a REASON take with no approval waiting is an ordinary take`; in Task 4 by `aReasonTakeKeepsTheIdItStartedWithEvenIfTheApprovalWasClearedMeanwhile`.
 5. **A screen change arrives while an approval is on the screen** (Claude's status moves on, a reply lands). The S3 takes any UI frame as the end of an approval, so the bridge holds the change back and sends the screen as it is by then when the approval is over; an answer for an approval that is not the one on the screen changes nothing. Pinned in Task 7 by `a screen change while an approval is on the screen is kept back, not sent`, `when the approval is over, the screen as it is now is sent, not the one from before` and `clearing an approval that is not the one on the screen changes nothing`; in Task 4 by `aUiFrameFromTheBridgeEndsAnApproval`; in Task 8 by `a screen change while an approval is up reaches the device when the approval is over, not before` and `an answer for an approval that is not the one on the screen changes nothing`.
 
@@ -5587,7 +5587,7 @@ Create `bridge/src/ui/ui.js`:
 // UI and APPROVAL_REQ frames and turns the device's BUTTON and APPROVAL_RES frames into events:
 //
 //   'cancel' 'stop' 'dismiss' 'switching'          a key press that the bridge acts on (BUTTON)
-//   'verdict' {id, allow, reasonFollows}           his answer to the approval on the screen (APPROVAL_RES)
+//   'verdict' {id, allow, reasonFollows}           their answer to the approval on the screen (APPROVAL_RES)
 //
 // The device takes any UI frame as the end of an approval, so while one is on the screen a screen change is kept back and sent
 // when the approval is over. When the device (re)connects, the current screen is sent again: it knows nothing of what came before.
@@ -5676,7 +5676,7 @@ git commit -m "Task 7: the bridge's view of the device screen: UI and approval f
 
 The module that makes the pieces one conversation. `createTurn` listens to the device (takes, keys, answers to approvals), to the speech chain, to the session manager and to the approvals queue, and decides what the screen shows and what is said. A take goes TRANSCRIBING, then CONFIRM with the words for a second while the intent is worked out (the side key cancels it, and nothing reaches Claude), then to the manager. The manager's events become WORKING (the tool and the time), REPLY (the text, with its voice spoken), ERROR and IDLE. Nothing heard is 「没听清，再说一次」 for 2 s. Approvals come up on the device, and the keys answer them: a held front key records a spoken reason, and the verdict and the take, which arrive in either order, are paired (waiting at most `reasonWaitMs`) before the approvals queue is answered with a denial that carries the words.
 
-The rules that a talking person needs, each pinned below: takes are heard one at a time and in the order they were made; a reply that is being spoken ends at the first frame of a new take and the ones queued behind it are dropped; a reply that arrives while he is talking waits for him to finish (the mic would hear the speaker); a cancel with nothing on the screen to cancel does nothing; and `close()` ends what is being heard or said and settles.
+The rules that a talking person needs, each pinned below: takes are heard one at a time and in the order they were made; a reply that is being spoken ends at the first frame of a new take and the ones queued behind it are dropped; a reply that arrives while they are talking waits for them to finish (the mic would hear the speaker); a cancel with nothing on the screen to cancel does nothing; and `close()` ends what is being heard or said and settles.
 
 `speech.hear` gets one small addition for this: an `onTranscript(text)` hook, called as soon as the words are known and there is something to act on, before the classifier is asked, so that CONFIRM shows while the intent is still being worked out. A hook that throws does not lose the utterance.
 
@@ -6027,7 +6027,7 @@ test('a take that was cut off by the link going down, or by the S3 starting over
   }
 });
 
-test('what he says is passed on as classified: a switch carries its project, a speech result is shown and spoken', async () => {
+test('what they say is passed on as classified: a switch carries its project, a speech result is shown and spoken', async () => {
   const t = setup();
   t.manager.result = { speak: '切到on-the-beat了。' };
   t.take();
@@ -6166,7 +6166,7 @@ test('a new take ends the reply that is being spoken and drops the ones queued b
   reply(t, '第一条。');
   reply(t, '第二条。');
   await settle();
-  t.up(0); // he starts to talk
+  t.up(0); // they start to talk
   await settle();
   assert.equal(t.speech.says[0].signal.aborted, true);
   assert.equal(t.speech.says.length, 1, 'the second one is never asked for');
@@ -6189,7 +6189,7 @@ test('the S3 reporting a reply stopped by its key lets go of the speech request 
   await t.turn.close();
 });
 
-test('a reply that comes in while he is talking waits until he has finished', async () => {
+test('a reply that comes in while they are talking waits until they have finished', async () => {
   const t = setup();
   t.up(0);
   reply(t, '好了。');
@@ -6532,8 +6532,8 @@ Create `bridge/src/turn/turn.js`:
 //   the manager WORKING, REPLY (and the voice), ERROR, IDLE
 //   approvals   the APPROVAL screen; the keys answer it, and a held front key adds a spoken reason to a denial
 //
-// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when he starts to talk, and
-// one that comes in while he talks waits for him to finish: the mic would hear it.
+// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when they start to talk, and
+// one that comes in while they talk waits for them to finish: the mic would hear it.
 import { TakeCollector } from '../audio/takes.js';
 import { UI_STATE } from '../link/messages.js';
 import { isAbort } from '../speech/errors.js';
@@ -6588,7 +6588,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
   const restore = () => (work.busy ? showWorking() : showIdle());
   const showError = (text) => show('error', UI_STATE.ERROR, { text });
 
-  // A line for him to read, and the same line spoken.
+  // A line for them to read, and the same line spoken.
   function announce(text) {
     show('reply', UI_STATE.REPLY, { text });
     speak(text);
@@ -6647,7 +6647,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
     if (closed()) return;
     const wasOpen = collector.open;
     const pcm = collector.push(frame);
-    if (!wasOpen) cancelSpeech(); // he is talking: what is being said, or waits to be, ends
+    if (!wasOpen) cancelSpeech(); // they are talking: what is being said, or waits to be, ends
     if (!pcm) return;
     releaseTalk();
     const approval = collector.lastReason ? approvals.current() : null;
@@ -6710,7 +6710,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
     });
   }
 
-  // ---- a spoken reason for a denial. The device sends the answer (APPROVAL_RES) when he lets go of the key, and the take
+  // ---- a spoken reason for a denial. The device sends the answer (APPROVAL_RES) when they let go of the key, and the take
   // ends a moment later or a moment sooner, so the two meet here in either order.
 
   async function reasonTake(pcm, id) {
@@ -6865,7 +6865,7 @@ git commit -m "Task 8: the voice turn: a take through TRANSCRIBING and CONFIRM t
 
 ### Task 9: The bridge, wired
 
-`startBridge` joins the link, the UI, the turn, the session manager, the speech chain, the approvals queue and the permission server, and `bin/walkie.js` is the program he runs. The order of closing matters: the turn first, so that nothing new starts; the approvals are denied before the manager is closed, so that `claude` is never left holding a request; the permission server and the link go last, so that the final frames still reach the device. A bridge that cannot start does not leave the permission server listening. With no S3 on USB it runs on, says so once, and connects when one appears. `createConsole` prints one timestamped line per event, and every reply in full, with its time, its cost and what Claude wrote, because the device shows only a few lines of it.
+`startBridge` joins the link, the UI, the turn, the session manager, the speech chain, the approvals queue and the permission server, and `bin/walkie.js` is the program they run. The order of closing matters: the turn first, so that nothing new starts; the approvals are denied before the manager is closed, so that `claude` is never left holding a request; the permission server and the link go last, so that the final frames still reach the device. A bridge that cannot start does not leave the permission server listening. With no S3 on USB it runs on, says so once, and connects when one appears. `createConsole` prints one timestamped line per event, and every reply in full, with its time, its cost and what Claude wrote, because the device shows only a few lines of it.
 
 The tests use a stand-in S3 (`test/helpers/fake-s3.js`) that sits on the far end of the real `Link` and answers like the firmware does, and the stand-in `claude` from plan 3. Never start `bin/walkie.js` without `--command` in a test or a smoke run: `claude.prewarm` would start the real `claude`.
 
@@ -7613,7 +7613,7 @@ git add bridge/bin/walkie.js bridge/src/console.js bridge/src/main.js bridge/tes
 git commit -m @'
 Task 9: the bridge, wired: console, startBridge and bin/walkie.js
 
-startBridge joins link, ui, turn, manager, speech, approvals and the permission server and closes them in the order that leaves Claude no request held. bin/walkie.js is the program he runs; the console prints what happens, with timestamps. Twelve mutants of main.js: all killed.
+startBridge joins link, ui, turn, manager, speech, approvals and the permission server and closes them in the order that leaves Claude no request held. bin/walkie.js is the program they run; the console prints what happens, with timestamps. Twelve mutants of main.js: all killed.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 '@
@@ -10011,8 +10011,8 @@ In `bridge/src/turn/turn.js`, replace:
 //   the manager WORKING, REPLY (and the voice), ERROR, IDLE
 //   approvals   the APPROVAL screen; the keys answer it, and a held front key adds a spoken reason to a denial
 //
-// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when he starts to talk, and
-// one that comes in while he talks waits for him to finish: the mic would hear it.
+// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when they start to talk, and
+// one that comes in while they talk waits for them to finish: the mic would hear it.
 import { TakeCollector } from '../audio/takes.js';
 import { UI_STATE } from '../link/messages.js';
 import { isAbort } from '../speech/errors.js';
@@ -10027,8 +10027,8 @@ with:
 // It says one thing about itself: 'heard', with the speech chain's result for each take that was heard ({status: 'ok', transcript,
 // intent, ...} or {status: 'unclear', reason}); a take that was cancelled is not heard.
 //
-// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when he starts to talk, and
-// one that comes in while he talks waits for him to finish: the mic would hear it.
+// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when they start to talk, and
+// one that comes in while they talk waits for them to finish: the mic would hear it.
 import { EventEmitter } from 'node:events';
 import { TakeCollector } from '../audio/takes.js';
 import { UI_STATE } from '../link/messages.js';
@@ -10198,7 +10198,7 @@ The first time the firmware of Tasks 2 to 6 meets the hardware. `tools/gate-h.mj
 2. **The S3 stayed on its OFFLINE screen for a second after the bridge connected**, because the `Link`'s first PING came on its next tick, not with the HELLO answer. The first PING now goes out at once.
 3. **About one snapshot in twenty loses a chunk of its 68.** One S3-to-PC frame of about 1 KB in a thousand arrives damaged; it is not rate dependent (half the rate lost as often) and the TX ring is not full, and the cause was not found. `takeSnap` therefore asks for the screen again, up to three times, when chunks are missing; a snapshot that arrives whole but wrong is an error at once.
 
-Steps 1 to 6 are code and need no S3. Step 7 flashes the S3 and runs the gate, and needs his yes.
+Steps 1 to 6 are code and need no S3. Step 7 flashes the S3 and runs the gate, and needs their yes.
 
 **Files:**
 - Create: `tools/gate-h.mjs`
@@ -10775,7 +10775,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 
 - [ ] **Step 7: Gate H on the real S3**
 
-Ask him first, with the AskUserQuestion tool, and say exactly this: the S3's serial port (COM8 on his PC) will be opened and written to; the firmware built in Step 4 is flashed to app1 with `node tools/flash.mjs` (it reads the partition table first and writes only app1 and otadata, and the S3 restarts into walkie); then `node tools/gate-h.mjs` presses keys by TEST frames, changes the S3's screen and, in its last scene, opens the firmware-switch screen and closes it again; no network, no API, no `claude`, nothing left in any history; for this session only. Go on only with a clear yes in that answer.
+Ask them first, with the AskUserQuestion tool, and say exactly this: the S3's serial port (COM8 on their PC) will be opened and written to; the firmware built in Step 4 is flashed to app1 with `node tools/flash.mjs` (it reads the partition table first and writes only app1 and otadata, and the S3 restarts into walkie); then `node tools/gate-h.mjs` presses keys by TEST frames, changes the S3's screen and, in its last scene, opens the firmware-switch screen and closes it again; no network, no API, no `claude`, nothing left in any history; for this session only. Go on only with a clear yes in that answer.
 
 Run: `node tools/flash.mjs`
 Expected: it ends with `walkie (<bytes> bytes) is in app1 and selected; the S3 is restarting into it.` (the byte count is that of the image built in Step 4) and exit code 0.
@@ -10803,7 +10803,7 @@ A `FAIL` line says what was wrong and prints what the S3 said, which is where to
 
 ### Task 13: The whole turn on the real S3: gates I, J and K
 
-No file changes here, and no commit: this task runs what Tasks 1 to 12 built, three ways, on the real S3. Gate I is the whole turn through OpenAI and the real `claude`. Gate J is the same turn with OpenAI refused, so that it goes through Gemini (with a stand-in for `claude`, which is not what is being tested). Gate K is the firmware switch by hand, with him at the S3. Each one is a separate action on his hardware, his keys or his quota, so each needs its own fresh yes from him, asked with the AskUserQuestion tool, and a re-run after a fix is a new question. Do not read `%APPDATA%\walkie\keys.env` at any point.
+No file changes here, and no commit: this task runs what Tasks 1 to 12 built, three ways, on the real S3. Gate I is the whole turn through OpenAI and the real `claude`. Gate J is the same turn with OpenAI refused, so that it goes through Gemini (with a stand-in for `claude`, which is not what is being tested). Gate K is the firmware switch by hand, with them at the S3. Each one is a separate action on their hardware, their keys or their quota, so each needs its own fresh yes from them, asked with the AskUserQuestion tool, and a re-run after a fix is a new question. Do not read `%APPDATA%\walkie\keys.env` at any point.
 
 **Files:** none.
 
@@ -10835,7 +10835,7 @@ Expected: one line, the path and a size of about 155,000 bytes (about 4.8 s at 3
 
 - [ ] **Step 2: Gate I, through OpenAI and the real `claude`**
 
-Ask him first, and say exactly this: the S3's serial port will be opened and written to; the recording is fed to the S3 as its microphone; the bridge sends it to OpenAI (`gpt-transcribe`, `gpt-6-luna`, and `gpt-4o-mini-tts` for the reply, a few cents) with his key from `keys.env`; and it starts the real `claude` (Opus 5.5) in the active project, `on-the-beat`, with his Claude login, asking it only 「一加一等于几？请只回答一个数字。」; that costs about $0.36 (the first turn of a process writes the whole cache) and leaves one session in that project's history; for this run only. `--clean-env` is needed inside the Claude desktop app's shell and does no harm outside it.
+Ask them first, and say exactly this: the S3's serial port will be opened and written to; the recording is fed to the S3 as its microphone; the bridge sends it to OpenAI (`gpt-transcribe`, `gpt-6-luna`, and `gpt-4o-mini-tts` for the reply, a few cents) with their key from `keys.env`; and it starts the real `claude` (Opus 5.5) in the active project, `on-the-beat`, with their Claude login, asking it only 「一加一等于几？请只回答一个数字。」; that costs about $0.36 (the first turn of a process writes the whole cache) and leaves one session in that project's history; for this run only. `--clean-env` is needed inside the Claude desktop app's shell and does no harm outside it.
 
 Run: `node bridge/bin/walkie.js --clean-env --inject C:\Users\you\utter\ask-one-plus-one.wav`
 Expected, within about 20 s and with times that differ: the exit code is 0 and the console shows, in this order, `[link] walkie 0.1.0 is connected`, `[S3] mic source test fifo`, `[S3] act commit reason=0`, `[S3] act end`, `[S3] screen transcribing`, `[S3] screen confirm`, a `[heard]` line with the words and `→ to_claude (openai)`, `[working] thinking`, a `[reply] on-the-beat turn 1, 5.5 s, $0.359` line with `voice: 二`, `[S3] screen reply`, and last `[inject] reply` and `[walkie] inject finished: closing`. Recorded on 2 Oct 2026: the take ended at 02:14:03, CONFIRM showed at 02:14:05, the transcript came at 02:14:08, Claude answered in 5.5 s, the reply was spoken to the end and the run finished at 02:14:16, 13 s after the key came up. A `[S3] screen listening` line can be missing: about one S3-to-PC frame in a thousand arrives damaged, a LOG line included.
@@ -10844,7 +10844,7 @@ If `[inject] timeout` or `no take came back` is printed instead, the recording d
 
 - [ ] **Step 3: Gate J, through Gemini with OpenAI refused**
 
-Ask him first, and say exactly this: the S3's serial port will be opened and written to; the recording is fed to the S3; the bridge calls OpenAI once with a key that is invalid on purpose (it answers 401 and is skipped for 5 minutes; `OPENAI_API_KEY=blocked` in the environment wins over `keys.env`, which is not touched), then Gemini with his key (`gemini-3.8-flash` and `gemini-3.1-flash-lite` for hearing, `gemini-3.8-flash-tts` for speaking, a few cents); `claude` is the stand-in `fake-claude.js`, so no quota is used and no session is created; and his `%APPDATA%\walkie\state.json` is moved aside for the run and put back afterwards, because the stand-in cannot resume the real session whose id it holds; for this run only.
+Ask them first, and say exactly this: the S3's serial port will be opened and written to; the recording is fed to the S3; the bridge calls OpenAI once with a key that is invalid on purpose (it answers 401 and is skipped for 5 minutes; `OPENAI_API_KEY=blocked` in the environment wins over `keys.env`, which is not touched), then Gemini with their key (`gemini-3.8-flash` and `gemini-3.1-flash-lite` for hearing, `gemini-3.8-flash-tts` for speaking, a few cents); `claude` is the stand-in `fake-claude.js`, so no quota is used and no session is created; and their `%APPDATA%\walkie\state.json` is moved aside for the run and put back afterwards, because the stand-in cannot resume the real session whose id it holds; for this run only.
 
 ```powershell
 $state = "$env:APPDATA\walkie\state.json"
@@ -10863,7 +10863,7 @@ Expected: the exit code of `walkie.js` is 0 and `Compare-Object` prints nothing 
 
 - [ ] **Step 4: Gate K, the firmware switch by hand**
 
-This one is his hands: the S3 has to be held. Ask him first, and say exactly this: the S3's serial port will be opened to watch its log (pings only), and when he has confirmed the switch on the S3 itself, `node tools/boot.mjs app1` writes the otadata image to bring walkie back; no network, no API, no `claude`; he must be at the S3 with the bridge not running.
+This one is their hands: the S3 has to be held. Ask them first, and say exactly this: the S3's serial port will be opened to watch its log (pings only), and when they have confirmed the switch on the S3 itself, `node tools/boot.mjs app1` writes the otadata image to bring walkie back; no network, no API, no `claude`; they must be at the S3 with the bridge not running.
 
 Write this to a scratch file, for example `watch-s3.mjs`. It prints the S3's own log lines with a time and ends when the link goes down (the S3 restarted into on-the-beat) or after the number of seconds given:
 
@@ -10895,15 +10895,15 @@ try {
 process.exit(0);
 ```
 
-Run: `node watch-s3.mjs 150`, and then he holds both keys for 3 s and taps the front key.
-Expected, with times that differ: `S3 act prepare` and `S3 act end` for the first key (a chord never commits a take: there is no `act commit`), then `S3 screen switch-confirm` 3 s after both keys were down, and after his tap `S3 act button 4`, `S3 act boot app0`, `S3 boot app0: ESP_OK`, `LINK DOWN: no PONG for 3 s` and `end: down`. The S3 is now running on-the-beat. A side tap, or 10 s with no tap, closes the switch screen instead (`screen idle`) and nothing restarts.
+Run: `node watch-s3.mjs 150`, and then they hold both keys for 3 s and tap the front key.
+Expected, with times that differ: `S3 act prepare` and `S3 act end` for the first key (a chord never commits a take: there is no `act commit`), then `S3 screen switch-confirm` 3 s after both keys were down, and after their tap `S3 act button 4`, `S3 act boot app0`, `S3 boot app0: ESP_OK`, `LINK DOWN: no PONG for 3 s` and `end: down`. The S3 is now running on-the-beat. A side tap, or 10 s with no tap, closes the switch screen instead (`screen idle`) and nothing restarts.
 
 Run: `node tools/boot.mjs app1`
 Expected: `The S3 is restarting into app1 (walkie).` and, a few seconds later, `node bridge/bin/walkie-dev.js ping 3` prints three `pong:` lines.
 
-- [ ] **Step 5: What is left for him**
+- [ ] **Step 5: What is left for them**
 
-The whole thing by hand, once, with his own voice at wrist distance, is spec 9's last line and is his to do: hold the front key, say a request, read the screen, hear the reply, answer an approval with the keys and once with a spoken reason. This plan does not do it for him.
+The whole thing by hand, once, with their own voice at wrist distance, is spec 9's last line and is theirs to do: hold the front key, say a request, read the screen, hear the reply, answer an approval with the keys and once with a spoken reason. This plan does not do it for them.
 
 ---
 
@@ -10961,7 +10961,7 @@ with:
 - What `claude.prewarm` saves (plan 3). A message sent at once to a prewarmed process waited for the rest of the boot: the run took 11.1 s in all (the turn itself 5.1 s); with a 30 s head start it took 37.1 s, that is 7.1 s after the head start (the turn 5.7 s), so the boot that waiting hides is about 4 s (the boot itself, measured that evening; it was 14 to 23 s when first measured).
 - Stopping, resuming, `/compact` and a message in the middle of a turn, against the real `claude` (plan 3, 1 Oct 2026). `stop` 20 s into a long answer (counting to 1500) ended the process at once and no `claude` was left running; `continue` resumed session 3977649d, no second transcript was made, the transcript held the interrupted request, a stub "No response requested." and then the `continue`, and `claude` wrote the whole answer again (36.2 s, $0.459): what was already written when it was stopped is lost. A `stop` sent before the process had printed `init` (5 s after the message) left no session to resume, and the `continue` started a new one. Two messages sent one right after the other, before the first turn began, were answered as two turns of their own (6.9 s and 6.3 s, $0.429 and $0.017). Not checked: a message sent while an answer is being written; what is still untested is whether `claude` merges that one into the running turn. `/compact` took 10.7 s and made the context 88% shorter (70,055 tokens to 8,077) and cost $0.039.
 
-- The whole turn on the real S3 (plan 4, 2 Oct 2026). A recorded utterance (Windows speech synthesis, 16 kHz, 「一加一等于几？请只回答一个数字。」) was fed to the S3 as its mic by `walkie.js --inject`, which holds the front key by TEST frames. With OpenAI and the real `claude` (Opus 5.5, project on-the-beat): the take ended at 02:14:03 and the screen showed CONFIRM at 02:14:05; the console printed the transcript and `to_claude (openai)` at 02:14:08; Claude answered in 5.5 s ($0.359, the first turn of a process); the reply, with `<voice>二</voice>`, was spoken to the end and the run finished at 02:14:16, 13 s after the key came up. With OpenAI refused (an invalid key: HTTP 401, skipped for 5 minutes) and a stand-in for `claude`: `gemini-3.8-flash` did not answer within 8 s, `gemini-3.1-flash-lite` gave the transcript 12 s after the take ended, and the reply was spoken in the Gemini voice, 32 s in all. A run of the same with `gemini-3.8-flash` and `gemini-3.1-flash-lite` both answering 503 sent nothing to Claude: the console said `nothing clear (unavailable)` and the run ended as unclear. Not checked: how either reply sounded (the run reads PLAYED and does not hear), and the whole thing by hand at wrist distance with his own voice, which is still his to do.
+- The whole turn on the real S3 (plan 4, 2 Oct 2026). A recorded utterance (Windows speech synthesis, 16 kHz, 「一加一等于几？请只回答一个数字。」) was fed to the S3 as its mic by `walkie.js --inject`, which holds the front key by TEST frames. With OpenAI and the real `claude` (Opus 5.5, project on-the-beat): the take ended at 02:14:03 and the screen showed CONFIRM at 02:14:05; the console printed the transcript and `to_claude (openai)` at 02:14:08; Claude answered in 5.5 s ($0.359, the first turn of a process); the reply, with `<voice>二</voice>`, was spoken to the end and the run finished at 02:14:16, 13 s after the key came up. With OpenAI refused (an invalid key: HTTP 401, skipped for 5 minutes) and a stand-in for `claude`: `gemini-3.8-flash` did not answer within 8 s, `gemini-3.1-flash-lite` gave the transcript 12 s after the take ended, and the reply was spoken in the Gemini voice, 32 s in all. A run of the same with `gemini-3.8-flash` and `gemini-3.1-flash-lite` both answering 503 sent nothing to Claude: the console said `nothing clear (unavailable)` and the run ended as unclear. Not checked: how either reply sounded (the run reads PLAYED and does not hear), and the whole thing by hand at wrist distance with their own voice, which is still their to do.
 - The screens and the keys on the real S3 without anyone touching it (plan 4, `tools/gate-h.mjs`, 11 scenes, all held): the side key cancels in CONFIRM, a hold of a second stops in WORKING and a tap does not, a reply of 16 lines turns four pages and the fifth side tap dismisses it, the side key dismisses an error, an approval is allowed by a front tap and denied by a side tap, a front hold records a reason (the take ends with EOS and REASON), talking while WORKING ends with EOS and the working screen is back, a front tap is not a take, the header colours (checked from `TEST SNAP` pixels) are the ones asked for, and both keys held 3 s open SWITCH_CONFIRM, which the side key closes. It found two faults, both fixed: `TEST SNAP` showed red and blue swapped (M5GFX's `readRectRGB` fills r, g, b although its type is called bgr888_t), and the S3 stayed on its OFFLINE screen until its first PING (the bridge now pings at once on HELLO). The switch to app0 was also done by hand with the real keys (both held 3 s, then a front tap): `boot app0: ESP_OK`, and `tools/boot.mjs app1` brought walkie back.
 - Frames lost on the link (plan 4, 2 Oct 2026). PC to S3: 283 MIC_PCM frames handed to the port at once lost 50 (the S3's PONG counted 83 more bad chunks and 50 sequence gaps; its receive queue is 16 KB), and the first end-to-end run lost its key script that way and made no take; four frames and a 5 ms pause lost none in 283, so `walkie-dev inject` and `--inject` pace the recording. S3 to PC: about one frame in a thousand of about 1 KB arrives damaged (about one snapshot in twenty loses a chunk of 68; the same at half the rate, with the TX ring not full; the audio at 33 KB/s was clean in plans 1 and 2), so `takeSnap` asks again. Open: a BUTTON or an APPROVAL_RES lost that way (rare) leaves the bridge waiting, and an approval then falls back on its 55 s deny; a lost LOG line is why a run's log can lack a line such as `screen listening`. The cause of the S3-to-PC damage was not found.
 
@@ -11083,11 +11083,11 @@ node bridge/bin/walkie-dev.js
 `boot.mjs app0` boots on-the-beat and `boot.mjs app1` boots walkie. `walkie-dev.js` with no arguments lists the
 developer commands: ping, cmd, term, listen, loopback, play, hear, say, classify, claude, press, ui, snap, inject. `hear`, `say` and `classify` send text or recordings to OpenAI (and to Gemini when OpenAI fails), so they need the keys above and cost a little each time. `--provider openai` or `--provider gemini` (or `--provider=openai`) uses that provider alone. An option the dev CLI does not know, a flag without a value and a flag given twice all stop it with exit 2 before any key is loaded.
 
-`claude` runs the session manager from a terminal, with no S3. It reads one command per line on stdin (`say <text>`, `yes`, `no [reason]`, `stop`, `continue`, `compact`, `new`, `status`, `switch <project>`, `wait idle`, `wait approval`, `sleep <s>`, `quit`; the header of `bridge/src/dev/claude.js` lists them all) and prints what the device would show. It starts the real `claude`, with his login and his quota, in the folder of `--cwd <dir>` (default: the current one) or in a project of `projects.json` with `--project <name>`; the permission server and the approvals are the real ones. Inside the Claude desktop app's own shell it needs `--clean-env`, because the variables of that shell point a nested `claude` at the app. `--command '<json array>'` replaces the program, for the stand-in of the tests. It keeps its state in memory and never touches `%APPDATA%\walkie\state.json`.
+`claude` runs the session manager from a terminal, with no S3. It reads one command per line on stdin (`say <text>`, `yes`, `no [reason]`, `stop`, `continue`, `compact`, `new`, `status`, `switch <project>`, `wait idle`, `wait approval`, `sleep <s>`, `quit`; the header of `bridge/src/dev/claude.js` lists them all) and prints what the device would show. It starts the real `claude`, with their login and their quota, in the folder of `--cwd <dir>` (default: the current one) or in a project of `projects.json` with `--project <name>`; the permission server and the approvals are the real ones. Inside the Claude desktop app's own shell it needs `--clean-env`, because the variables of that shell point a nested `claude` at the app. `--command '<json array>'` replaces the program, for the stand-in of the tests. It keeps its state in memory and never touches `%APPDATA%\walkie\state.json`.
 
 `press`, `ui`, `snap` and `inject` use the S3's TEST hooks, so nobody has to touch it: `press` presses its keys, `ui` shows a screen or an approval as the bridge would, `snap` saves what the screen shows as a PNG, and `inject <wav>` feeds a 16 kHz recording to it as its microphone and prints the take that comes back (no API, no Claude).
 
-`node bridge/bin/walkie.js` is the bridge itself. It runs until Ctrl+C, starts Claude Code in the active project of `bridge/projects.json` ahead of the first message (`claude.prewarm`) and waits for the S3 on USB. Hold the front key to talk and release it to send; both keys together for 3 s open the switch to on-the-beat. It runs the real `claude` (his login and quota) and calls the speech APIs, so there is no dry run except with `--command '<json array>'`, a stand-in for `claude` such as `'["node","C:/path/to/bridge/test/claude/fake-claude.js"]'` (a Windows path: the `/c/...` form of Git Bash is one node cannot open, and the stand-in then exits at once). `--port COMx` names the port and `--clean-env` is needed inside the Claude desktop app's own shell, as for `claude` above. `--inject <wav>` feeds a recording to the S3 as its microphone, as if the front key were held while it was said, waits for the whole turn (speech, Claude, the reply spoken) and stops: exit code 0 when Claude replied or the words were a command for walkie, 1 for unclear, a failure, a timeout or no S3. It calls the APIs and runs the real `claude`, so the first turn of a process costs about $0.4 and the session stays in the project's history. The bridge keeps the active project and the last session of each project in `%APPDATA%\walkie\state.json`; a stand-in cannot resume a real session, so set that file aside for a run with `--command`.
+`node bridge/bin/walkie.js` is the bridge itself. It runs until Ctrl+C, starts Claude Code in the active project of `bridge/projects.json` ahead of the first message (`claude.prewarm`) and waits for the S3 on USB. Hold the front key to talk and release it to send; both keys together for 3 s open the switch to on-the-beat. It runs the real `claude` (their login and quota) and calls the speech APIs, so there is no dry run except with `--command '<json array>'`, a stand-in for `claude` such as `'["node","C:/path/to/bridge/test/claude/fake-claude.js"]'` (a Windows path: the `/c/...` form of Git Bash is one node cannot open, and the stand-in then exits at once). `--port COMx` names the port and `--clean-env` is needed inside the Claude desktop app's own shell, as for `claude` above. `--inject <wav>` feeds a recording to the S3 as its microphone, as if the front key were held while it was said, waits for the whole turn (speech, Claude, the reply spoken) and stops: exit code 0 when Claude replied or the words were a command for walkie, 1 for unclear, a failure, a timeout or no S3. It calls the APIs and runs the real `claude`, so the first turn of a process costs about $0.4 and the session stays in the project's history. The bridge keeps the active project and the last session of each project in `%APPDATA%\walkie\state.json`; a stand-in cannot resume a real session, so set that file aside for a run with `--command`.
 
 `node tools/gate-h.mjs [--port COMx] [--only "scene;scene"]` checks the screens and keys on the S3 with no hands and no API: 11 scenes that show a screen as the bridge would, press keys by TEST frames and check the buttons, verdicts, takes and header colours that come back. walkie must be running on the S3. Its last scene opens the switch to on-the-beat and closes it again; if it is interrupted with that screen open, a tap on the front key reboots the S3 into on-the-beat, and `node tools/boot.mjs app1` brings walkie back.
 

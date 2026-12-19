@@ -1,4 +1,4 @@
-// What he might say, and what each thing means. `fixed: true` marks the whole-utterance commands the fixed-phrase
+// What they might say, and what each thing means. `fixed: true` marks the whole-utterance commands the fixed-phrase
 // table must catch on its own; everything else it must leave alone (a model decides, or it goes to Claude as text).
 // The first ten are the Stage 0 classification set (spec section 3): gpt-6-luna at reasoning_effort "none" got 10 of 10.
 export const UTTERANCES = [
