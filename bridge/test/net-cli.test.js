@@ -209,3 +209,11 @@ test('remove with an SSID that cannot be is exit 2 and sends nothing', async () 
   assert.match(f.errs[0], /^walkie: the ssid must be 1 to 32 bytes/);
   assert.equal(f.calls.length, 0);
 });
+
+test('a list that gets no answer says to try again, and does not send him to run the list again', async () => {
+  const f = fixture({ replies: [null] });
+  assert.equal(await wifiCommand({ ...f.base, action: 'list' }), 1);
+  assert.equal(f.errs.length, 1);
+  assert.doesNotMatch(f.errs[0], /wifi list/);
+  assert.match(f.errs[0], /did not answer.*try again/);
+});

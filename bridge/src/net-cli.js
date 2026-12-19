@@ -19,9 +19,10 @@ const WHY = {
   [NET_ERR.STORE]: 'walkie could not save it, so nothing changed',
 };
 const NO_ANSWER = 'walkie did not answer. See what it holds with: node bridge/bin/walkie.js wifi list';
+const NO_LIST = 'walkie did not answer: try again in a few seconds'; // the list is the way to look, so it cannot point to itself
 
 // Sends `request` and tells what came of it: { reply } to go on with, or { code } when it is over.
-async function send({ request, master, openPort, run, err, ...options }) {
+async function send({ request, master, openPort, run, err, noAnswer = NO_ANSWER, ...options }) {
   let result;
   try {
     result = await run({ openPort, master, request, ...options });
@@ -30,7 +31,7 @@ async function send({ request, master, openPort, run, err, ...options }) {
     return { code: 1 };
   }
   if (result.reply === null) {
-    err(NO_ANSWER);
+    err(noAnswer);
     return { code: 1 };
   }
   if (result.reply.kind === 'err') {
@@ -92,7 +93,8 @@ export async function wifiCommand({
   } else {
     request = netWifiListPayload();
   }
-  const { reply, code } = await send({ request, master, openPort, run, err, ...options });
+  const noAnswer = action === 'add' || action === 'remove' ? NO_ANSWER : NO_LIST;
+  const { reply, code } = await send({ request, master, openPort, run, err, noAnswer, ...options });
   if (reply === undefined) return code;
   if (action === 'add') say(`walkie now holds "${ssid}"${open ? ' (an open network)' : ''}`);
   else if (action === 'remove') say(`walkie forgot "${ssid}"`);
