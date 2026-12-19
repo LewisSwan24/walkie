@@ -60,6 +60,15 @@ test('--provider=openai is read as --provider openai, not as auto', () => {
   assert.match(run.err, /--provider openai: its API key is not set/);
 });
 
+test('--help and -h print the usage and exit 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const run = walkieDev(flag);
+    assert.equal(run.status, 0, flag);
+    assert.match(run.out, /^usage: node bridge\/bin\/walkie-dev\.js/, flag);
+    assert.equal(run.err, '', flag);
+  }
+});
+
 test('--all still reaches classify', () => {
   const run = walkieDev('classify', '--all', '--provider', 'openai');
   assert.equal(run.status, 1);
