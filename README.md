@@ -20,7 +20,7 @@ node tools/flash.mjs
 node bridge/bin/walkie.js
 ```
 
-`flash.mjs` builds the firmware, writes it to the S3's second app slot and boots it. `walkie.js` is the bridge: it starts Claude Code in the active project and waits for the S3 on USB. Hold the front key to talk and let go to send.
+`flash.mjs` builds the firmware, writes it to the S3's second app slot and boots it. `walkie.js` is the bridge: it starts Claude Code in the active project and waits for the S3 on USB. Hold the front key to talk and let go to send. On Windows, `walkie.cmd` opens the bridge in Windows Terminal and keeps the window after it stops.
 
 The S3 also runs on-the-beat. on-the-beat keeps app0 and walkie lives in app1, so never run
 `pio test` for this firmware against the S3. `pio run -t upload` is routed to `tools/flash.mjs`, and `-t erase` /
@@ -29,11 +29,17 @@ touches the S3.
 
 The wiki has everything else: [what you need](https://github.com/LewisSwan24/walkie/wiki/Setting-up), [the commands](https://github.com/LewisSwan24/walkie/wiki/Commands), [pairing](https://github.com/LewisSwan24/walkie/wiki/Pairing) and [using it away from the cable](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable). The design and the plans it was built from are in `docs/superpowers/`.
 
+## Pick up a PC conversation
+
+Say 「接上电脑」 (or 「接着电脑上的对话」) on the watch to carry on the newest conversation of the active project from the Claude desktop app's Code tab. The watch works in a copy (`--fork-session`), so the Code tab's own session is never written to. It refuses while that conversation is still answering, and it does not find Code tab sessions that run in a git worktree.
+
+While the bridge runs, `http://127.0.0.1:8787/` shows the watch's conversation live (the console prints the real address; `"web": { "port": 9000 }` in `bridge/config.json` moves it). Back at the PC, press 「复制交接记录」 on that page and paste the result into the Code tab session: it holds what was said on the watch since the pickup and the files Claude changed.
+
 ## Where things are
 
 | Folder | What it holds |
 |---|---|
 | `protocol/` | the USB wire format (`frames.md`), its Python reference and the shared test vectors |
 | `firmware/` | the S3 firmware (PlatformIO). `lib/proto` (frames and payloads) and `lib/ui` (key gestures, key scripts, text paging, the state machine) are portable C++ that `host/run.mjs` also builds and tests on the PC; `src/` holds what needs the hardware: the USB link, audio, the screen |
-| `bridge/` | the PC side (Node 24): `src/link` is the USB link; `src/speech` talks to OpenAI and Gemini; `src/intent` and `src/config` decide what was said and read the settings; `src/claude` runs Claude Code, one process per project, resumed, stopped and switched, and `src/perm` is the permission endpoint it asks and the queue of approvals waiting for the wrist; `src/turn` takes a recording through speech and Claude and back (approvals, replies, the take that is a reason for a deny), `src/ui` decides what the S3 shows, `src/console.js` is the log and `src/main.js` wires it all together; `bin/walkie.js` is the bridge itself, `bin/walkie-dev.js` and `src/dev` are developer commands |
+| `bridge/` | the PC side (Node 24): `src/link` is the USB link; `src/speech` talks to OpenAI and Gemini; `src/intent` and `src/config` decide what was said and read the settings; `src/claude` runs Claude Code, one process per project, resumed, stopped and switched, and `src/perm` is the permission endpoint it asks and the queue of approvals waiting for the wrist; `src/turn` takes a recording through speech and Claude and back (approvals, replies, the take that is a reason for a deny), `src/handoff` finds the Code tab's newest conversation and writes the handoff transcript, `src/web` is the live page of the watch's conversation, `src/ui` decides what the S3 shows, `src/console.js` is the log and `src/main.js` wires it all together; `bin/walkie.js` is the bridge itself, `bin/walkie-dev.js` and `src/dev` are developer commands |
 | `tools/` | writing walkie into app1, choosing which app the S3 boots, and `gate-h.mjs`, the check of the screens and keys on the S3, and `gate-p5.mjs`, the check of pairing, the sealed link and ADPCM on it |
