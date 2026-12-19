@@ -16,7 +16,7 @@ test('the transcription prompt lists every project name and alias and the techni
 test('the classification prompt carries the rule, the project table and the state', () => {
   const p = classifyPrompt({ projects, currentProject: 'walkie', busy: true });
   assert.ok(p.includes('only when the WHOLE utterance is that command'));
-  assert.ok(p.includes('intent is one of: to_claude, stop, continue, compact, new_session, switch_project, status.'));
+  assert.ok(p.includes('intent is one of: to_claude, stop, continue, compact, new_session, switch_project, status, pick_up.'));
   assert.ok(p.includes('Projects (name: aliases): on-the-beat: 手环项目, on the beat; verbatim; fencepost; walkie: 语音助手.'));
   assert.ok(p.includes('Current project: walkie. Claude is working.'));
   assert.ok(classifyPrompt({ projects }).includes('Current project: none. Claude is idle.'));
@@ -31,4 +31,12 @@ test('the prompt Gemini hears with classifies only when asked to', () => {
   assert.ok(only.includes('Transcribe the audio verbatim'));
   assert.ok(!only.includes('intent'));
   assert.ok(only.includes('transcript only'));
+});
+
+test('both prompts list every intent and say what pick_up is', () => {
+  const classify = classifyPrompt({ projects });
+  const hear = hearPrompt({ projects });
+  for (const p of [classify, hear]) assert.ok(p.includes('switch_project, status, pick_up'), p);
+  assert.ok(classify.includes('pick_up: carry on the conversation he was having with Claude on the PC'));
+  assert.ok(hear.includes('接上电脑 -> pick_up'));
 });

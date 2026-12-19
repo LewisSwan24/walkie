@@ -10,7 +10,7 @@ test('the strict schema asks for exactly intent, project and text', () => {
   assert.deepEqual(ANSWER_SCHEMA.required, ['intent', 'project', 'text']);
   assert.equal(ANSWER_SCHEMA.additionalProperties, false);
   assert.deepEqual(ANSWER_SCHEMA.properties.intent.enum, INTENTS);
-  assert.deepEqual(INTENTS, ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status']);
+  assert.deepEqual(INTENTS, ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status', 'pick_up']);
 });
 
 test('Gemini hears the audio and answers with a transcript, and with an intent only when asked to classify', () => {
@@ -130,4 +130,17 @@ test('to_claude never rests on the model alone, and a transcript with no words i
   assert.equal(validateAnswer({ intent: 'to_claude', project: null, text: '删除数据库' }, { projects, transcript: '' }), null);
   assert.equal(validateAnswer({ intent: 'to_claude', project: null, text: '。' }, { projects, transcript: '。' }), null);
   assert.equal(validateAnswer({ intent: 'to_claude', project: null }, { projects, transcript: '...' }), null);
+});
+
+test('picking up the PC conversation is a fixed phrase, and a request that mentions the PC is not', () => {
+  for (const say of ['接上电脑', '接上电脑的对话', '接着电脑上的', '接着电脑上的对话', '接电脑上的对话', '接上电脑吧。', ' 接上电脑的对话！']) {
+    assert.deepEqual(fixedPhrase(say, projects), { intent: 'pick_up', project: null, text: '' }, say);
+  }
+  for (const say of ['帮我接上电脑的数据库', '电脑上的对话导出一下', '接上显示器', '接着做']) {
+    assert.notEqual(fixedPhrase(say, projects)?.intent, 'pick_up', say);
+  }
+});
+
+test('a model may answer pick_up, and it carries no project and no text', () => {
+  assert.deepEqual(validateAnswer({ intent: 'pick_up', project: 'walkie', text: '接上电脑' }, { projects, transcript: '接上电脑' }), { intent: 'pick_up', project: null, text: '' });
 });

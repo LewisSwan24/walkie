@@ -2,7 +2,7 @@
 import { findProject } from '../config/projects.js';
 import { hasWords, withoutSounds } from './phrases.js';
 
-export const INTENTS = ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status'];
+export const INTENTS = ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status', 'pick_up'];
 
 // The strict JSON schema OpenAI is asked to answer with.
 export const ANSWER_SCHEMA = {
