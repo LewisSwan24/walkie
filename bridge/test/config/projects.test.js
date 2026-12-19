@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { findProject, loadProjects, normalizeName, projectTable, projectWords, validateProjects } from '../../src/config/projects.js';
+import { defaultProjectsFile, findProject, loadProjects, normalizeName, projectTable, projectWords, validateProjects } from '../../src/config/projects.js';
 
 const LIST = [
   { name: 'on-the-beat', aliases: ['手环项目', 'on the beat'], path: 'C:/p/on-the-beat' },
@@ -14,6 +14,21 @@ test('the committed bridge/projects.example.json is valid', () => {
   const projects = loadProjects({ file: fileURLToPath(new URL('../../projects.example.json', import.meta.url)) });
   assert.ok(projects.length >= 1);
   assert.ok(projects.some((p) => p.name === 'walkie'));
+});
+
+// A fresh clone has no bridge/projects.json. WALKIE_PROJECTS names another file, and the error for a missing one says what to do.
+test('defaultProjectsFile is WALKIE_PROJECTS when it is set, and bridge/projects.json when it is not', () => {
+  assert.equal(defaultProjectsFile({ WALKIE_PROJECTS: 'C:/elsewhere/projects.json' }), 'C:/elsewhere/projects.json');
+  assert.equal(defaultProjectsFile({ WALKIE_PROJECTS: '' }), fileURLToPath(new URL('../../projects.json', import.meta.url)));
+  assert.equal(defaultProjectsFile({}), fileURLToPath(new URL('../../projects.json', import.meta.url)));
+});
+
+test('a projects file that is not there says to copy the example or set WALKIE_PROJECTS', () => {
+  const missing = Object.assign(new Error('no such file'), { code: 'ENOENT' });
+  assert.throws(
+    () => loadProjects({ file: 'C:/nowhere/projects.json', read: () => { throw missing; } }),
+    /^Error: cannot read the projects file C:\/nowhere\/projects\.json \(ENOENT\): copy bridge\/projects\.example\.json to bridge\/projects\.json and list your own projects, or set WALKIE_PROJECTS to the path of a projects file$/,
+  );
 });
 
 test('names are compared without case, spaces, hyphens or underscores', () => {

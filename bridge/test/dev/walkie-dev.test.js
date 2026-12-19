@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeWav } from '../../src/audio/wav.js';
+import { projectsFile } from '../helpers/projects-file.js';
 
 const BIN = fileURLToPath(new URL('../../bin/walkie-dev.js', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('../claude/fake-claude.js', import.meta.url));
@@ -23,7 +24,7 @@ function walkieDevWith({ nodeArgs = [], env = {}, input }, ...args) {
       encoding: 'utf8',
       timeout: 20_000,
       input,
-      env: { ...process.env, APPDATA: appdata, OPENAI_API_KEY: '', GEMINI_API_KEY: '', ...env },
+      env: { ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '', ...env },
     });
     return { status: run.status, out: run.stdout, err: run.stderr, files: readdirSync(appdata, { recursive: true }) };
   } finally {
@@ -228,7 +229,7 @@ test('claude: quit ends the run although its input stays open', async (t) => {
   const { argv, env } = claudeWorld(t);
   const appdata = mkdtempSync(path.join(tmpdir(), 'walkie-bin-'));
   t.after(() => rmSync(appdata, { recursive: true, force: true }));
-  const child = spawn(process.execPath, ['--import', EXIT_PRELOAD, BIN, ...argv()], { env: { ...process.env, APPDATA: appdata, OPENAI_API_KEY: '', GEMINI_API_KEY: '', ...env } });
+  const child = spawn(process.execPath, ['--import', EXIT_PRELOAD, BIN, ...argv()], { env: { ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '', ...env } });
   let err = '';
   child.stderr.on('data', (chunk) => (err += chunk));
   child.stdout.resume();

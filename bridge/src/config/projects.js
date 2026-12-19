@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export function defaultProjectsFile() {
-  return fileURLToPath(new URL('../../projects.json', import.meta.url));
+// WALKIE_PROJECTS, when set, names the projects file; otherwise it is bridge/projects.json, which is not committed.
+export function defaultProjectsFile(env = process.env) {
+  return env.WALKIE_PROJECTS || fileURLToPath(new URL('../../projects.json', import.meta.url));
 }
+
+const MISSING_HINT = ': copy bridge/projects.example.json to bridge/projects.json and list your own projects, or set WALKIE_PROJECTS to the path of a projects file';
 
 // "on the beat", "On-The-Beat" and "on_the_beat" are the same name: case, spaces, hyphens and underscores do not count.
 export function normalizeName(text) {
@@ -37,7 +40,7 @@ export function loadProjects({ file = defaultProjectsFile(), read = readFileSync
   try {
     text = read(file, 'utf8');
   } catch (err) {
-    throw new Error(`cannot read the projects file ${file} (${err.code ?? 'error'})`);
+    throw new Error(`cannot read the projects file ${file} (${err.code ?? 'error'})${err.code === 'ENOENT' ? MISSING_HINT : ''}`);
   }
   let list;
   try {

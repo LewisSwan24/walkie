@@ -12,7 +12,7 @@
 
 ## 运行
 
-需要 Node 24、电脑上已登录的 Claude Code、一台 M5StickS3，以及 OpenAI 和 Gemini 的 API 密钥。先把 `bridge/projects.example.json` 复制成 `bridge/projects.json`，在里面列出你自己的项目，然后运行：
+需要 Node 24、电脑上已登录的 Claude Code、一台 M5StickS3，以及 OpenAI 和 Gemini 的 API 密钥。先把 `bridge/projects.example.json` 复制成 `bridge/projects.json`，在里面列出你自己的项目（也可以用 `WALKIE_PROJECTS` 指向别处的文件），然后运行：
 
 ```bash
 npm --prefix bridge install

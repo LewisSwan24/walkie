@@ -6,12 +6,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeWav } from '../src/audio/wav.js';
+import { projectsFile } from './helpers/projects-file.js';
 
 const BIN = fileURLToPath(new URL('../bin/walkie.js', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('./claude/fake-claude.js', import.meta.url));
 
 // The real bin in a private %APPDATA% (no keys, no state of the real bridge), with nothing that could reach a provider or the S3.
-const env = (appdata) => ({ ...process.env, APPDATA: appdata, OPENAI_API_KEY: '', GEMINI_API_KEY: '' });
+// WALKIE_PROJECTS: a throwaway projects file (test/helpers/projects-file.js), since a fresh clone has no bridge/projects.json.
+const env = (appdata) => ({ ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '' });
 
 function run(...args) {
   const appdata = mkdtempSync(path.join(tmpdir(), 'walkie-bin-'));
