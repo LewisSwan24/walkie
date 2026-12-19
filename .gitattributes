@@ -1,0 +1,5 @@
+# Text is stored with LF; Windows checkouts get CRLF only where autocrlf asks for it.
+* text=auto eol=lf
+# cmd.exe misreads labels and long lines in LF batch files.
+*.cmd text eol=crlf
+*.bat text eol=crlf

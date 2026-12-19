@@ -12,7 +12,7 @@
 
 ## Run it
 
-You need Node 24, Claude Code logged in on the PC, an M5StickS3, and keys for OpenAI and Gemini. List your projects in `bridge/projects.json` (copy `bridge/projects.example.json`), then:
+You need Node 24, Claude Code logged in on the PC, an M5StickS3, and keys for OpenAI and Gemini. List your projects in `bridge/projects.json` (copy `bridge/projects.example.json`; `WALKIE_PROJECTS` can name a file elsewhere), then:
 
 ```bash
 npm --prefix bridge install
