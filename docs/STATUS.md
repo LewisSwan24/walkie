@@ -1,0 +1,50 @@
+# Status
+
+What has been checked, where, and what has not. Written on 19 Dec 2026 from the design spec's §10
+(`docs/superpowers/specs/2026-09-29-walkie-design.md`), the plans and the history of the working repo this public
+copy comes from. A line here says only what those record; nothing was re-run on the device to write it.
+
+## Checked on every pull request (CI)
+
+`.github/workflows/test.yml` runs on Windows with Node 24:
+
+| Suite | What it covers |
+|---|---|
+| bridge (`node --test`) | the USB link and its framing, the sealed link and pairing, speech and intent with a stubbed `fetch`, the session manager against a stand-in for `claude`, the turn, the approvals queue, the PC handoff and the conversation page |
+| tools | the flashing helpers (partitions, otadata, write-flash arguments), the relay's certificate roots, gate L's logic with a local relay, `guard.py` with PlatformIO's own Python |
+| relay | the relay server and its command, and the bytes a device sends it |
+| firmware host tests | `firmware/lib/proto` and `firmware/lib/ui` built with g++ on the PC: frames, COBS, CRC, ADPCM, HKDF and seal vectors, key gestures, paging, the state machine |
+| firmware build | `pio run -e sticks3`, no upload |
+
+None of these touch an S3, a microphone, a speech provider or a deployed relay.
+
+## Checked on the real S3 (recorded in the spec, 1 to 2 Oct 2026)
+
+- **A whole turn.** A recorded utterance fed to the S3 as its mic went through OpenAI and the real `claude`; the reply was spoken on the S3, 13 s after the key came up. With OpenAI refused and a stand-in for `claude`, the Gemini fallback gave the transcript and the reply was spoken.
+- **The screens and keys** (`tools/gate-h.mjs`, gate H): 11 scenes, all held, with nobody touching the device. It found two faults, both fixed.
+- **Speech at wrist distance.** 11 of 12 takes came back as what was said; the miss returned nothing from OpenAI and was heard right by Gemini.
+- **Loudness.** The makeup gain and the speaker setting were judged by ear on the S3; the speaker's output was not measured.
+- **Approvals, stop, resume and `/compact`** against the real `claude` (through `walkie-dev claude`, 1 Oct 2026).
+
+## Written but not recorded as run
+
+- **Gate P5** (`tools/gate-p5.mjs`): pairing, the sealed link and ADPCM on the S3. Committed as "written, not run" on 3 Oct 2026; no result is recorded since.
+- **Gate L** (`tools/gate-l.mjs`): a stand-in S3 and a PC through a deployed relay. No result is recorded.
+- **Gates M and N** (README of the working repo): a whole turn over Wi-Fi, moving between USB and Wi-Fi mid-session, another network, and the standby battery cost. They need the S3, a network and a relay; no result is recorded.
+- **The PC handoff on the watch** (「接上电脑」) and **the conversation page** in a browser: tested on the PC with stand-ins only.
+- **The classifier prompt as worded now.** Stage 0 measured it when it called the person "he"; the wording that says "they" has not been run against OpenAI or Gemini.
+
+## Known problems
+
+- **Frames lost on the link.** About one frame in a thousand of about 1 KB arrives damaged from the S3 to the PC, cause not found; a lost key or approval answer leaves the bridge waiting until the 55 s deny. PC to S3, a burst lost frames until the recording was paced (four frames, then 5 ms).
+- **The USB TX interrupt can drop the tail of a frame** just after the PC opens the port. A fix (a copy of the core's `HWCDC.cpp` that keeps what the FIFO had no room for) exists in the working repo and has not run on the S3, so it is not here yet.
+- **Traditional Chinese** replies show as boxes on the S3: the font holds simplified characters only. A fix that falls back to a traditional font exists in the working repo and has not run on the S3.
+- **An empty transcript from OpenAI ends the turn** without trying Gemini (spec §10), which is how the one speech miss above happened.
+
+## Limits by design
+
+From `docs/superpowers/specs/2026-10-03-walkie-stage3-outside-design.md` §7:
+
+- The relay is on `fly.dev`; networks that block it cannot reach it.
+- A device in the wrong hands exposes the pairing key and the saved Wi-Fi passwords. Re-pairing revokes the key; there is no remote wipe.
+- Moving between USB and Wi-Fi abandons the turn in progress, and one PC pairs with one device.
