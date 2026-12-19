@@ -11,7 +11,7 @@ import path from 'node:path';
 import { createManager } from './claude/manager.js';
 import { createStateStore } from './config/state.js';
 import { createConsole } from './console.js';
-import { projectDir } from './handoff/find.js';
+import { latestDesktopSession, projectDir } from './handoff/find.js';
 import { readTranscript } from './handoff/transcript.js';
 import { Link } from './link/link.js';
 import { createApprovals } from './perm/approvals.js';
@@ -55,7 +55,7 @@ export async function startBridge({ config, projects, adapters, openPort, store,
   try {
     const mcp = await server.start();
     const state = store ?? createStateStore({ report: con.log });
-    manager = createManager({ config: config.claude, projects, store: state, mcp, start, env, log: con.log });
+    manager = createManager({ config: config.claude, projects, store: state, mcp, start, env, log: con.log, findDesktop: (folder, exclude) => latestDesktopSession(projectDir(folder, home), { exclude }) });
     speech = createSpeech({ adapters, config, projects, log: con.log });
     ui = createUi({ link, log: con.log });
     turn = createTurn({ link, speech, manager, approvals, ui, log: con.log, ...turnOptions });
@@ -77,8 +77,13 @@ export async function startBridge({ config, projects, adapters, openPort, store,
         return readTranscript(sessionFile(project, handoff.session), handoff.since);
       },
     });
-    page = await web.start();
-    con.log(`[web] the conversation page is at ${page.url}`);
+    // The page only reads: a bridge without it still serves the watch, so its failure is printed and nothing more.
+    try {
+      page = await web.start();
+      con.log(`[web] the conversation page is at ${page.url}`);
+    } catch (err) {
+      con.log(`[web] no conversation page: ${err.message}`);
+    }
     con.attach({ manager, approvals, link });
     turn.on('heard', con.heard);
     await link.start();

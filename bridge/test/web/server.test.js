@@ -169,6 +169,28 @@ test('a taken port gives way to a free one', async (t) => {
   assert.equal((await get(port, '/')).status, 200);
 });
 
+test('a port that fails for another reason than being taken gives way to a free one as well', async (t) => {
+  // Windows refuses a port in a Hyper-V reserved range with EACCES; an out-of-range port is a refusal any machine gives.
+  const { port } = await fixture(t).serve({ current: nothing, port: 65536 });
+  assert.ok(port > 0 && port < 65536);
+  assert.equal((await get(port, '/')).status, 200);
+});
+
+test('a tick that throws costs the page that tick, not the bridge, and the stream goes on', async (t) => {
+  const f = fixture(t);
+  writeFileSync(f.file(), line(user('之后的')));
+  let fail = true;
+  const current = () => {
+    if (fail) throw new Error('state went away');
+    return { project: 'p', session: 'a', file: f.file() };
+  };
+  const { port } = await f.serve({ current });
+  const s = listen(port);
+  await new Promise((r) => setTimeout(r, 60)); // several ticks, each throwing
+  fail = false;
+  await until(() => s.got.some((g) => g.data.text === '之后的'), 'the stream to go on once current() works again');
+});
+
 test('closing the server ends the open streams, so the page can say walkie is not running', async (t) => {
   const { web, port } = await fixture(t).serve({ current: nothing });
   const s = listen(port);

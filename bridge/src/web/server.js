@@ -25,11 +25,15 @@ export function createTail(file) {
       }
       if (size <= offset) return [];
       const chunk = Buffer.alloc(size - offset);
-      const fd = openSync(file, 'r');
       try {
-        readSync(fd, chunk, 0, chunk.length, offset);
-      } finally {
-        closeSync(fd);
+        const fd = openSync(file, 'r');
+        try {
+          readSync(fd, chunk, 0, chunk.length, offset);
+        } finally {
+          closeSync(fd);
+        }
+      } catch {
+        return null; // deleted or locked between the stat and the open: the next tick tries again from the same offset
       }
       offset = size;
       const all = Buffer.concat([rest, chunk]);
@@ -45,7 +49,7 @@ export function createTail(file) {
 }
 
 // current() is {project, session, file} of the active project; transcript() is {ok, text} or {ok: false, reason}.
-// A taken port gives way to any free one; start() resolves the real address.
+// A port that cannot be used gives way to any free one; start() resolves the real address.
 export function createWebServer({ port = 8787, current, transcript, pollMs = 1000, log = () => {} }) {
   const streams = new Set();
   let server = null;
@@ -62,7 +66,16 @@ export function createWebServer({ port = 8787, current, transcript, pollMs = 100
       watcher?.close();
       watcher = null;
     };
+    // Runs from a timer and a watcher, where a throw would end the whole bridge and the watch's turn with it: a page that
+    // misses one tick is the lesser harm.
     function tick() {
+      try {
+        step();
+      } catch (err) {
+        log(`web: following the session failed: ${err.message}`);
+      }
+    }
+    function step() {
       const now = current();
       if (now.file !== following) {
         following = now.file;
@@ -149,8 +162,9 @@ export function createWebServer({ port = 8787, current, transcript, pollMs = 100
       try {
         server = await listenOn(port);
       } catch (err) {
-        if (err.code !== 'EADDRINUSE') throw err;
-        log(`web: port ${port} is taken, using a free one`);
+        // Taken (EADDRINUSE), or inside a range Windows reserves for Hyper-V or WSL (EACCES): either way another port will do.
+        if (port === 0) throw err;
+        log(`web: port ${port} cannot be used (${err.code}), using a free one`);
         server = await listenOn(0);
       }
       bound = server.address().port;

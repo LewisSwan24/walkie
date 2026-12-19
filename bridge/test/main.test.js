@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { projectDir } from '../src/handoff/find.js';
 import { startBridge } from '../src/main.js';
 import { createConsole } from '../src/console.js';
 import { DEFAULT_CONFIG } from '../src/config/config.js';
@@ -218,4 +221,31 @@ test('the bridge serves the conversation page on 127.0.0.1, prints where, and ha
   assert.ok((await page.text()).includes('复制交接记录'));
   const handoff = await fetch(`${url}handoff`);
   assert.deepEqual([handoff.status, await handoff.text()], [404, '这个项目还没有从电脑接过对话']);
+});
+
+test('after a pickup the page copies the fork\'s transcript, not the original\'s, and follows the fork under the given home', async (t) => {
+  const w = await world(t, { said: [] });
+  const dir = projectDir(w.project, w.home);
+  mkdirSync(dir, { recursive: true });
+  const since = '2026-10-04T08:00:00.000Z';
+  const entry = (type, s, text) => JSON.stringify({ type, timestamp: new Date(Date.parse(since) + s * 1000).toISOString(), message: { role: type, content: text } });
+  writeFileSync(join(dir, 'desktop-original.jsonl'), `${entry('user', 10, '原对话里的话')}\n`);
+  writeFileSync(join(dir, 'watch-fork-01.jsonl'), `${entry('user', 10, '手表上说的')}\n${entry('assistant', 12, [{ type: 'text', text: '手表上答的' }])}\n`);
+  w.store.setSession('proj', 'watch-fork-01');
+  w.store.setHandoff('proj', { from: 'desktop-original', session: 'watch-fork-01', since });
+  const { url } = w.bridge.web;
+  const handoff = await fetch(`${url}handoff`);
+  const text = await handoff.text();
+  assert.equal(handoff.status, 200);
+  assert.match(text, /你：手表上说的/);
+  assert.doesNotMatch(text, /原对话里的话/);
+  const events = await fetch(`${url}events`);
+  const reader = events.body.getReader();
+  const decoder = new TextDecoder();
+  let got = '';
+  const end = Date.now() + 3000;
+  while (!got.includes('手表上答的') && Date.now() < end) got += decoder.decode((await reader.read()).value ?? new Uint8Array(), { stream: true });
+  await reader.cancel();
+  assert.match(got, /"session":"watch-fork-01"/);
+  assert.match(got, /手表上答的/);
 });
