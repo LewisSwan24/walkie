@@ -207,3 +207,15 @@ test("the retry settings given to the bridge are the link's", async (t) => {
   t.after(() => bridge.close());
   await until(() => tries >= 4, 'several tries in a moment (the default is one a second)');
 });
+
+test('the bridge serves the conversation page on 127.0.0.1, prints where, and has no handoff to copy before a pickup', async (t) => {
+  const w = await world(t, { said: [] });
+  const { url } = w.bridge.web;
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.ok(w.lines.some((l) => l.endsWith(`[web] the conversation page is at ${url}`)));
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  assert.ok((await page.text()).includes('复制交接记录'));
+  const handoff = await fetch(`${url}handoff`);
+  assert.deepEqual([handoff.status, await handoff.text()], [404, '这个项目还没有从电脑接过对话']);
+});

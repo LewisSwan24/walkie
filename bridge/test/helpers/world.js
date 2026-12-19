@@ -44,7 +44,7 @@ export async function world(t, { said = [], adapters = null, openPort = null, tu
   const spoken = [];
   const store = createStateStore({ file: null });
   const bridge = await startBridge({
-    config: { ...DEFAULT_CONFIG, claude: { ...DEFAULT_CONFIG.claude, command, prewarm: false, approvalTimeoutSec } },
+    config: { ...DEFAULT_CONFIG, web: { port: 0 }, claude: { ...DEFAULT_CONFIG.claude, command, prewarm: false, approvalTimeoutSec } },
     projects: [{ name: 'proj', aliases: [], path: project }],
     adapters: adapters ?? providers(said, spoken, { intent }),
     openPort: openPort ?? relayed?.openPort ?? (async () => s3),
