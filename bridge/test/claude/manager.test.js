@@ -20,12 +20,12 @@ const OTHER = '22222222-3333-4444-8555-666666666666';
 const settle = () => new Promise((resolve) => setImmediate(resolve)); // setImmediate is not one of the mocked timers
 
 // A manager on a double of the process, mock timers and an in-memory state store; `seen` is every event it emitted.
-function setup(t, { config = {}, store = createStateStore({ file: null }), isDir = () => true, start } = {}) {
+function setup(t, { config = {}, store = createStateStore({ file: null }), isDir = () => true, start, findDesktop = () => null } = {}) {
   t.mock.timers.reset(); // a test may set up more than one manager
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const procs = createProcs();
   const logs = [];
-  const manager = createManager({ config: { ...CONFIG, ...config }, projects: PROJECTS, store, mcp: MCP, start: start ? (spec, handlers) => start(procs, spec, handlers) : procs.start, env: { E: '1' }, log: (line) => logs.push(line), isDir });
+  const manager = createManager({ config: { ...CONFIG, ...config }, projects: PROJECTS, store, mcp: MCP, start: start ? (spec, handlers) => start(procs, spec, handlers) : procs.start, env: { E: '1' }, log: (line) => logs.push(line), isDir, findDesktop });
   const seen = [];
   for (const name of ['working', 'reply', 'idle', 'notice', 'failure', 'project']) manager.on(name, (payload) => seen.push([name, payload]));
   const names = () => seen.map(([name]) => name);
@@ -688,14 +688,15 @@ test('intents with nothing to do: an empty message, an unknown intent, a missing
 
 test('the words he hears and reads', () => {
   assert.deepEqual(
-    [SAY.stopped, SAY.nothingToStop, SAY.newSession, SAY.noProject, SAY.sameProject('alpha'), SAY.switched('beta')],
-    ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在alpha了。', '切到beta了。'],
+    [SAY.stopped, SAY.nothingToStop, SAY.newSession, SAY.noProject, SAY.sameProject('alpha'), SAY.switched('beta'), SAY.pickedUp, SAY.noDesktop, SAY.desktopBusy],
+    ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在alpha了。', '切到beta了。', '接上了电脑上的对话。', '电脑上没有这个项目的对话。', '电脑那边还在忙，等它说完再接。'],
   );
   assert.deepEqual(NOTICE, {
     exitedBusy: 'Claude 意外退出了，刚才的事没做完，再说一句就会接着做。',
     exitedIdle: 'Claude 退出了，再说话会自动接上。',
     mcp: '审批通道没连上，Claude 要做的事都会被拒绝。',
     notReceived: 'Claude 没有收到这句话，再说一遍。',
+    forkFailed: '没接上电脑上的对话，还在手表原来的对话里。',
   });
 });
 
@@ -1007,4 +1008,109 @@ test('without a folder check or an environment of its own the manager asks the f
   assert.deepEqual(failures, ['cwd', 'cwd']);
   assert.equal(procs.procs.length, 1);
   await manager.close();
+});
+
+const DESKTOP = '33333333-4444-4555-8666-777777777777';
+const FORK = '44444444-5555-4666-8777-888888888888';
+const desk = (over = {}) => () => ({ id: DESKTOP, file: 'C:\\x.jsonl', settled: true, lastReply: '测试都过了。', ...over });
+const missing = (id) => ev.result({ ok: false, subtype: 'error_during_execution', errors: [`No conversation found with session ID: ${id}`], turns: 0, ms: 0 });
+
+test('picking up ends the watch\'s process and starts one that forks the newest PC conversation; the screen shows its last reply', async (t) => {
+  const { manager, procs } = setup(t, { findDesktop: desk() });
+  manager.start();
+  const first = procs.last();
+  const said = await manager.handle({ intent: 'pick_up' });
+  assert.deepEqual(said, { speak: SAY.pickedUp, screen: `${SAY.pickedUp}\n\n测试都过了。` });
+  assert.ok(first.killed);
+  assert.equal(procs.procs.length, 2);
+  assert.deepEqual(procs.last().spec.args, claudeArgs({ ...ARGS, resume: DESKTOP, fork: true }));
+});
+
+test('the PC is asked about the active project\'s folder, leaving out the watch\'s own sessions', async (t) => {
+  const store = createStateStore({ file: null });
+  store.setSession('alpha', OTHER);
+  const asked = [];
+  const { manager } = setup(t, { store, findDesktop: (folder, exclude) => (asked.push([folder, exclude]), null) });
+  manager.start();
+  await manager.handle({ intent: 'pick_up' });
+  assert.deepEqual(asked, [['C:\\work\\alpha', [OTHER]]]);
+});
+
+test('the fork\'s id becomes the project\'s session, the handoff is kept with the time of the pickup, and later processes resume the fork', async (t) => {
+  const { manager, procs, store, say } = setup(t, { findDesktop: desk() });
+  manager.start();
+  const since = new Date(Date.now()).toISOString();
+  await manager.handle({ intent: 'pick_up' });
+  await say('接着做');
+  answer(procs.last(), { sessionId: FORK });
+  assert.equal(store.sessionId('alpha'), FORK);
+  assert.deepEqual(store.handoff('alpha'), { from: DESKTOP, session: FORK, since });
+  procs.last().exit({ code: 0 });
+  await say('再来一句');
+  assert.deepEqual(procs.last().spec.args, claudeArgs({ ...ARGS, resume: FORK }));
+});
+
+test('with no PC conversation, or one still answering, the watch says so and nothing changes', async (t) => {
+  for (const [findDesktop, speech] of [[() => null, SAY.noDesktop], [desk({ settled: false }), SAY.desktopBusy]]) {
+    const store = createStateStore({ file: null });
+    store.setSession('alpha', OTHER);
+    const { manager, procs } = setup(t, { store, findDesktop });
+    manager.start();
+    assert.deepEqual(await manager.handle({ intent: 'pick_up' }), { speak: speech });
+    assert.equal(procs.procs.length, 1);
+    assert.equal(procs.last().killed, false);
+    assert.equal(store.sessionId('alpha'), OTHER);
+    assert.equal(store.handoff('alpha'), null);
+  }
+});
+
+test('picking up while Claude is working stops that turn first', async (t) => {
+  const { manager, procs, names, say } = setup(t, { findDesktop: desk() });
+  manager.start();
+  const first = procs.last();
+  await say('做点事');
+  await manager.handle({ intent: 'pick_up' });
+  assert.ok(first.killed);
+  assert.deepEqual(names(), ['working', 'idle']);
+});
+
+test('a fork claude cannot make is said, and the watch goes on in its own session with what was said', async (t) => {
+  const store = createStateStore({ file: null });
+  store.setSession('alpha', OTHER);
+  const { manager, procs, seen, say } = setup(t, { store, findDesktop: desk() });
+  manager.start();
+  await manager.handle({ intent: 'pick_up' });
+  await say('接着做');
+  procs.last().print(missing(DESKTOP));
+  assert.deepEqual(seen.filter(([n]) => n === 'notice').map(([, p]) => p), [{ kind: 'fork-failed', text: NOTICE.forkFailed }]);
+  assert.equal(store.sessionId('alpha'), OTHER, 'the watch\'s session is not forgotten');
+  assert.equal(store.handoff('alpha'), null);
+  assert.deepEqual(procs.last().spec.args, claudeArgs({ ...ARGS, resume: OTHER }));
+  assert.deepEqual(procs.last().sent, ['接着做']);
+});
+
+test('a fork process that dies before it starts leaves the next message to the watch\'s own session', async (t) => {
+  const store = createStateStore({ file: null });
+  store.setSession('alpha', OTHER);
+  const { manager, procs, say } = setup(t, { store, findDesktop: desk() });
+  manager.start();
+  await manager.handle({ intent: 'pick_up' });
+  procs.last().exit({ code: 1 });
+  await say('你好');
+  assert.deepEqual(procs.last().spec.args, claudeArgs({ ...ARGS, resume: OTHER }));
+});
+
+test('a new session drops a pickup not yet made and the handoff already made', async (t) => {
+  const { manager, procs, store, say } = setup(t, { findDesktop: desk() });
+  manager.start();
+  await manager.handle({ intent: 'pick_up' });
+  await manager.handle({ intent: 'new_session' });
+  assert.deepEqual(procs.last().spec.args, claudeArgs(ARGS), 'the pending fork is gone');
+  await manager.handle({ intent: 'pick_up' });
+  await say('接着做');
+  answer(procs.last(), { sessionId: FORK });
+  assert.ok(store.handoff('alpha'));
+  await manager.handle({ intent: 'new_session' });
+  assert.equal(store.handoff('alpha'), null);
+  assert.deepEqual(procs.last().spec.args, claudeArgs(ARGS));
 });

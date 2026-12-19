@@ -883,3 +883,18 @@ test('every frame of a take starts the wait again, and the last frame ends it', 
   assert.equal(t.logs.some((l) => /went quiet/.test(l)), false);
   await t.turn.close();
 });
+
+test('a result with its own screen text shows that, and speaks only the short line', async () => {
+  const t = setup();
+  t.manager.result = { speak: '接上了电脑上的对话。', screen: '接上了电脑上的对话。\n\n测试都过了。' };
+  t.take();
+  await settle();
+  t.speech.hears[0].ok('接上电脑', { intent: 'pick_up', project: null, text: '' });
+  await settle();
+  t.waits.at(-1).resolve();
+  await settle();
+  assert.deepEqual(t.manager.handled, [{ intent: 'pick_up', project: null, text: '' }]);
+  assert.deepEqual([t.screen().state, t.screen().text], [UI_STATE.REPLY, '接上了电脑上的对话。\n\n测试都过了。']);
+  assert.equal(t.speech.says[0].text, '接上了电脑上的对话。');
+  await t.turn.close();
+});
