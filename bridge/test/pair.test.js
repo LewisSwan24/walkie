@@ -17,7 +17,7 @@ const FAST = { helloMs: 3000, answerMs: 3000, resendMs: 40, verifyMs: 3000, retr
 
 function setup(t, deviceOptions = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-pair-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const file = path.join(dir, 'pair.key');
   const device = new FakeS3({ proto: 2, adpcm: true, ...deviceOptions });
   const said = [];

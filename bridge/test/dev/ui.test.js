@@ -92,7 +92,7 @@ test('ui approval sends APPROVAL_REQ and prints the verdict the keys give, and t
 test('with --snap the screen is looked at once it has been drawn, and that is all it waits for', async (t) => {
   quiet(t);
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-ui-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const link = fakeLinkWithScreen(20, 6, () => 0xf800);
   const slept = [];
   const file = path.join(dir, 'reply.png');

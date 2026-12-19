@@ -234,7 +234,7 @@ function linkWithMic({ tamper = (pcm) => pcm } = {}) {
 
 function recordingFile(t, ms = 1000) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-inject-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const pcm = Buffer.alloc((ms * 16000 * 2) / 1000);
   for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(i === 100 ? 12_000 : (i % 7) * 100, i * 2);
   const file = path.join(dir, 'said.wav');
@@ -287,7 +287,7 @@ test('no take coming back is an error that says where to look, and the link is c
 
 test('a file that is not 16 kHz, or no file, stops inject before it connects', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-inject-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const slow = path.join(dir, 'slow.wav');
   writeFileSync(slow, encodeWav(Buffer.alloc(3200), 8000));
   let connected = false;

@@ -7,7 +7,7 @@ import { clearRelayHost, defaultRelayFile, loadRelayHost, normalizeRelayHost, sa
 
 function tempFile(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-relay-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return path.join(dir, 'sub', 'relay.txt'); // the folder does not exist yet
 }
 

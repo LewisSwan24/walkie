@@ -17,7 +17,7 @@ const toolUse = (name, input) => [{ type: 'tool_use', id: 'toolu_1', name, input
 
 function folder(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-find-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   let age = 0;
   // Writes a session file; each later call is newer.
   const write = (id, entries, raw = '') => {

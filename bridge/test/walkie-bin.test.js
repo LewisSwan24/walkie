@@ -21,7 +21,7 @@ function run(...args) {
     const r = spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', timeout: 20_000, env: env(appdata) });
     return { status: r.status, out: r.stdout, err: r.stderr };
   } finally {
-    rmSync(appdata, { recursive: true, force: true });
+    rmSync(appdata, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
@@ -85,7 +85,7 @@ test('--inject with a file that is missing or not 16 kHz stops it before anythin
       assert.ok(!r.out.includes('[walkie]') && !r.out.includes('[keys]'), 'it never got as far as starting');
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

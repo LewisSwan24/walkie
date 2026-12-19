@@ -10,7 +10,7 @@ const ID_B = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
 function sandbox(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-state-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return { dir, file: path.join(dir, 'walkie', 'state.json') };
 }
 const reports = () => {

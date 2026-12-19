@@ -85,7 +85,7 @@ test('a bad script stops press before it connects', async () => {
 test('with --snap the screen is saved after the script, and not before it has played out', async (t) => {
   t.mock.method(console, 'log', () => {});
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-press-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const link = fakeLinkWithScreen(12, 4, () => 0x07e0);
   const order = [];
   const answer = link.onSend;

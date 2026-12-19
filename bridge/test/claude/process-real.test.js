@@ -26,7 +26,7 @@ async function realStart(t, { fakeConfig = {}, resume = null, command = [process
   t.after(async () => {
     await proc.kill();
     await server.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const results = () => seen.events.filter((e) => e.type === 'result');
   return { proc, server, dir, results, ...seen };
