@@ -28,7 +28,7 @@ function walkieDevWith({ nodeArgs = [], env = {}, input }, ...args) {
     });
     return { status: run.status, out: run.stdout, err: run.stderr, files: readdirSync(appdata, { recursive: true }) };
   } finally {
-    rmSync(appdata, { recursive: true, force: true });
+    rmSync(appdata, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
@@ -72,7 +72,7 @@ test('--all still reaches classify', () => {
 for (const name of ['hear', 'say', 'classify']) {
   test(`${name} ends by itself: it does not call process.exit() straight after a fetch`, (t) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'walkie-exit-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
     const wav = path.join(dir, 'take.wav');
     writeFileSync(wav, encodeWav(Buffer.alloc(16000 * 2 * 2), 16000)); // two seconds of silence: the stub does not listen
     const args = {
@@ -228,7 +228,7 @@ test('claude ends by itself: it does not call process.exit() after closing its s
 test('claude: quit ends the run although its input stays open', async (t) => {
   const { argv, env } = claudeWorld(t);
   const appdata = mkdtempSync(path.join(tmpdir(), 'walkie-bin-'));
-  t.after(() => rmSync(appdata, { recursive: true, force: true }));
+  t.after(() => rmSync(appdata, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const child = spawn(process.execPath, ['--import', EXIT_PRELOAD, BIN, ...argv()], { env: { ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '', ...env } });
   let err = '';
   child.stderr.on('data', (chunk) => (err += chunk));

@@ -282,8 +282,52 @@ test('a broken pipe on stdin throws nothing, and sends after it say no', async (
 });
 
 test('kill ends the tree of this pid, and the pid is the child\'s', async () => {
-  const { proc, killed } = start();
+  const { child, proc, killed } = start();
   assert.equal(proc.pid, 4242);
-  await proc.kill();
+  const done = proc.kill();
+  child.emit('exit', null, 'SIGKILL');
+  await done;
   assert.deepEqual(killed, [4242]);
+});
+
+// taskkill returns before Windows has finished tearing the process down, and until then the process still holds its
+// working folder: a caller that deletes or reuses that folder right after kill() met EPERM (the suite's temp folders did).
+test('kill is not done until the process itself has exited, not just until taskkill has returned', async () => {
+  const { child, proc } = start();
+  let done = false;
+  const killing = proc.kill().then(() => (done = true));
+  await settle();
+  await settle();
+  assert.equal(done, false, 'kill() settled while the process was still running');
+  child.emit('exit', null, 'SIGKILL');
+  await killing;
+  assert.equal(done, true);
+});
+
+test('kill of a process that has already exited is done at once', async () => {
+  const { child, proc } = start();
+  child.emit('exit', 0, null);
+  const started = Date.now();
+  await proc.kill();
+  assert.ok(Date.now() - started < 500);
+});
+
+test('kill gives up waiting for an exit that never comes, after killWaitMs', async () => {
+  const child = new EventEmitter();
+  child.pid = 7;
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.stdin = new Writable({ write(_c, _e, done) { done(); } });
+  const proc = spawnClaude({ command: ['claude'], args: [], cwd: '.', env: {} }, {}, { spawn: () => child, kill: () => Promise.resolve(), killWaitMs: 50 });
+  const started = Date.now();
+  await proc.kill();
+  const took = Date.now() - started;
+  assert.ok(took >= 40 && took < 1000, `took ${took} ms`);
+});
+
+test('a fork resumes the session as a copy: --fork-session comes after --resume, and without a session there is nothing to fork', () => {
+  const plain = claudeArgs(ARGS);
+  assert.deepEqual(claudeArgs({ ...ARGS, resume: 'abc-123', fork: true }), [...plain, '--resume', 'abc-123', '--fork-session']);
+  assert.deepEqual(claudeArgs({ ...ARGS, fork: true }), plain);
+  assert.deepEqual(claudeArgs({ ...ARGS, resume: 'abc-123', fork: false }), [...plain, '--resume', 'abc-123']);
 });

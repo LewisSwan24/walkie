@@ -36,10 +36,14 @@ export const DEFAULT_CONFIG = {
     approvalTimeoutSec: 55, // claude's MCP client drops a pending request after about 60 s (measured 1 Oct 2026): answer first
     prewarm: true, // start claude with the bridge and after a switch, so the first message does not wait for it to boot (about 20 s)
   },
+  web: {
+    port: 8787, // the live page, on 127.0.0.1; 0, or a port that is taken, means any free one
+  },
 };
 
 // Checks on the merged settings, by dotted path. `*` stands for any key of that group.
 const RULES = [
+  ['web.port', (v) => Number.isInteger(v) && v >= 0 && v <= 65535, 'must be a port number (0 to 65535)'],
   ['timeoutsMs.*', (v) => v > 0, 'must be more than 0'],
   ['transcribeClipFraction', (v) => v >= 0 && v <= 1, 'must be between 0 and 1'],
   ['trimStartMs', (v) => v >= 0, 'must be 0 or more'],

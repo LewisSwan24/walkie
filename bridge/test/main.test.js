@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { projectDir } from '../src/handoff/find.js';
 import { startBridge } from '../src/main.js';
 import { createConsole } from '../src/console.js';
 import { DEFAULT_CONFIG } from '../src/config/config.js';
@@ -206,4 +209,56 @@ test("the retry settings given to the bridge are the link's", async (t) => {
   });
   t.after(() => bridge.close());
   await until(() => tries >= 4, 'several tries in a moment (the default is one a second)');
+});
+
+test('the bridge serves the conversation page on 127.0.0.1, prints where, and has no handoff to copy before a pickup', async (t) => {
+  const w = await world(t, { said: [] });
+  const { url } = w.bridge.web;
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.ok(w.lines.some((l) => l.endsWith(`[web] the conversation page is at ${url}`)));
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  assert.ok((await page.text()).includes('复制交接记录'));
+  const handoff = await fetch(`${url}handoff`);
+  assert.deepEqual([handoff.status, await handoff.text()], [404, '这个项目还没有从电脑接过对话']);
+});
+
+test('after a pickup the page copies the fork\'s transcript, not the original\'s, and follows the fork under the given home', async (t) => {
+  const w = await world(t, { said: [] });
+  const dir = projectDir(w.project, w.home);
+  mkdirSync(dir, { recursive: true });
+  const since = '2026-10-04T08:00:00.000Z';
+  const entry = (type, s, text) => JSON.stringify({ type, timestamp: new Date(Date.parse(since) + s * 1000).toISOString(), message: { role: type, content: text } });
+  writeFileSync(join(dir, 'desktop-original.jsonl'), `${entry('user', 10, '原对话里的话')}\n`);
+  writeFileSync(join(dir, 'watch-fork-01.jsonl'), `${entry('user', 10, '手表上说的')}\n${entry('assistant', 12, [{ type: 'text', text: '手表上答的' }])}\n`);
+  w.store.setSession('proj', 'watch-fork-01');
+  w.store.setHandoff('proj', { from: 'desktop-original', session: 'watch-fork-01', since });
+  const { url } = w.bridge.web;
+  const handoff = await fetch(`${url}handoff`);
+  const text = await handoff.text();
+  assert.equal(handoff.status, 200);
+  assert.match(text, /你：手表上说的/);
+  assert.doesNotMatch(text, /原对话里的话/);
+  const events = await fetch(`${url}events`);
+  const reader = events.body.getReader();
+  const decoder = new TextDecoder();
+  let got = '';
+  const end = Date.now() + 3000;
+  while (!got.includes('手表上答的') && Date.now() < end) got += decoder.decode((await reader.read()).value ?? new Uint8Array(), { stream: true });
+  await reader.cancel();
+  assert.match(got, /"session":"watch-fork-01"/);
+  assert.match(got, /手表上答的/);
+});
+
+test('on a sealed link the bridge asks walkie for its relay, and says when this PC has none, so they could not meet off the cable', async (t) => {
+  const KEY = Buffer.alloc(32, 0x42);
+  const w = await world(t, { s3: { proto: 2, master: KEY, relay: 'r.fly.dev' }, link: { master: KEY, relayHost: () => null } });
+  await until(() => w.lines.some((l) => l.includes('[transport] walkie holds the relay r.fly.dev but this PC has none')), 'the relay hint');
+  assert.ok(w.lines.some((l) => l.endsWith('node bridge/bin/walkie.js relay r.fly.dev --pc-only')));
+});
+
+test('without a pairing key the bridge does not ask walkie for its relay', async (t) => {
+  const w = await world(t, { link: { relayHost: () => null } });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(w.s3.netRequests.length + w.s3.netRefused, 0);
 });

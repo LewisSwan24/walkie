@@ -9,7 +9,7 @@ import { relayChange, relayCommand } from '../src/relay-cli.js';
 
 function fixture(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-relaycli-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const file = path.join(dir, 'relay.txt');
   const said = [];
   const errs = [];

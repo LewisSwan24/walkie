@@ -6,10 +6,13 @@ import { VOICE_RULES } from './voice.js';
 
 export const STDERR_TAIL = 4000; // characters of stderr kept, for the error message when the process dies
 export const DRAIN_MS = 200; // how long output may still arrive after the process has exited (a grandchild can hold the pipe open)
+// How long kill() waits for the exit after taskkill. Windows tears a process down after taskkill returns, and until then the
+// process holds its working folder, so a caller that removes or reuses that folder at once met EPERM.
+export const KILL_WAIT_MS = 5000;
 export const PERMISSION_TOOL = 'mcp__walkie__approve';
 
 // The arguments after the command, as in spec 6.4. The MCP config is one JSON argument: nothing here passes through a shell.
-export function claudeArgs({ model, mcpUrl, mcpToken, resume = null }) {
+export function claudeArgs({ model, mcpUrl, mcpToken, resume = null, fork = false }) {
   const mcpConfig = { mcpServers: { walkie: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${mcpToken}` } } } };
   return [
     '-p',
@@ -22,6 +25,7 @@ export function claudeArgs({ model, mcpUrl, mcpToken, resume = null }) {
     '--permission-prompt-tool', PERMISSION_TOOL,
     '--append-system-prompt', VOICE_RULES,
     ...(resume ? ['--resume', resume] : []),
+    ...(resume && fork ? ['--fork-session'] : []), // a copy of the session with its own id: the one resumed is never written to
   ];
 }
 
@@ -49,13 +53,17 @@ export function killTree(pid, { spawn = nodeSpawn, platform = process.platform }
 //   onJunk(line)        a line of stdout that is not a JSON object
 //   onExit({code, signal, error, stderr})   once, when the process has ended or could not start; `stderr` is its tail
 // Returns {pid, send(text), closeInput(), kill(), stderrTail()}. send says whether the text could be written.
-export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, onJunk = () => {}, onExit = () => {} } = {}, { spawn = nodeSpawn, kill = killTree } = {}) {
+export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, onJunk = () => {}, onExit = () => {} } = {}, { spawn = nodeSpawn, kill = killTree, killWaitMs = KILL_WAIT_MS } = {}) {
   const [program, ...leading] = command;
   const child = spawn(program, [...leading, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let stderr = '';
   let finished = false;
   let drain = null;
   let stdinOpen = true;
+  let exited = false;
+  let onExited = () => {};
+  const gone = new Promise((resolve) => (onExited = resolve));
+  const ended = () => ((exited = true), onExited());
 
   const splitter = createLineSplitter((line) => {
     const event = parseEvent(line);
@@ -80,8 +88,9 @@ export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, o
     splitter.end();
     onExit({ code: null, signal: null, ...info, stderr });
   }
-  child.once('error', (error) => finish({ error }));
+  child.once('error', (error) => (ended(), finish({ error })));
   child.once('exit', (code, signal) => {
+    ended();
     drain = setTimeout(() => finish({ code, signal }), DRAIN_MS);
   });
   child.once('close', (code, signal) => finish({ code, signal }));
@@ -99,7 +108,14 @@ export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, o
       stdinOpen = false;
       child.stdin.end();
     },
-    kill: () => kill(child.pid),
+    // Done when the process has exited, or killWaitMs after taskkill if no exit is ever seen.
+    async kill() {
+      await kill(child.pid);
+      if (exited) return;
+      let timer;
+      await Promise.race([gone, new Promise((resolve) => (timer = setTimeout(resolve, killWaitMs)))]);
+      clearTimeout(timer);
+    },
     stderrTail: () => stderr,
   };
 }

@@ -89,9 +89,9 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
   }
   const showError = (text) => show('error', UI_STATE.ERROR, { text });
 
-  // A line for him to read, and the same line spoken.
-  function announce(text) {
-    show('reply', UI_STATE.REPLY, { text });
+  // A line for him to read, and the same line spoken; `screen`, when given, is read instead of it.
+  function announce(text, screen = text) {
+    show('reply', UI_STATE.REPLY, { text: screen });
     speak(text);
   }
 
@@ -206,7 +206,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
       current = null; // from here the words are Claude's
       flushHeld();
       const done = await manager.handle({ intent: heard.intent, project: heard.project, text: heard.text });
-      if (done?.speak) announce(done.speak);
+      if (done?.speak) announce(done.speak, done.screen);
       else if (shown === 'confirm') restore();
     } catch (err) {
       if (isAbort(err)) return cancelled();

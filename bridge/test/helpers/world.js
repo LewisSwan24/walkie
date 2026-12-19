@@ -44,11 +44,12 @@ export async function world(t, { said = [], adapters = null, openPort = null, tu
   const spoken = [];
   const store = createStateStore({ file: null });
   const bridge = await startBridge({
-    config: { ...DEFAULT_CONFIG, claude: { ...DEFAULT_CONFIG.claude, command, prewarm: false, approvalTimeoutSec } },
+    config: { ...DEFAULT_CONFIG, web: { port: 0 }, claude: { ...DEFAULT_CONFIG.claude, command, prewarm: false, approvalTimeoutSec } },
     projects: [{ name: 'proj', aliases: [], path: project }],
     adapters: adapters ?? providers(said, spoken, { intent }),
     openPort: openPort ?? relayed?.openPort ?? (async () => s3),
     store,
+    home: join(dir, 'home'), // never the real ~/.claude
     env: { ...process.env, FAKE_CLAUDE: JSON.stringify({ stateDir: join(dir, 'sessions') }) },
     console: createConsole({ out: (line) => lines.push(line) }),
     turn: { confirmMs: 30, unclearMs: 5000, ...turn },
@@ -61,5 +62,5 @@ export async function world(t, { said = [], adapters = null, openPort = null, tu
   await until(() => bridge.link.ready, 'the S3 to answer HELLO');
   const shown = (state) => s3.screens().find((s) => s.state === state);
   const order = () => s3.screens().flatMap((s) => (s.state === undefined ? [] : [s.state])).filter((s, i, all) => s !== all[i - 1]);
-  return { bridge, s3, store, lines, spoken, shown, order, relayed };
+  return { bridge, s3, store, lines, spoken, shown, order, relayed, project, home: join(dir, 'home') };
 }

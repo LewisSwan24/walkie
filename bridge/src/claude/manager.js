@@ -13,6 +13,7 @@
 import { EventEmitter } from 'node:events';
 import { statSync } from 'node:fs';
 import { findProject } from '../config/projects.js';
+import { latestDesktopSession, projectDir } from '../handoff/find.js';
 import { classifyFailure, MESSAGES } from './errors.js';
 import { claudeArgs, spawnClaude } from './process.js';
 import { statusText, toolSummary } from './status.js';
@@ -26,6 +27,9 @@ export const SAY = {
   noProject: '没有这个项目。',
   sameProject: (name) => `已经在${name}了。`,
   switched: (name) => `切到${name}了。`,
+  pickedUp: '接上了电脑上的对话。',
+  noDesktop: '电脑上没有这个项目的对话。',
+  desktopBusy: '电脑那边还在忙，等它说完再接。',
 };
 
 export const NOTICE = {
@@ -33,6 +37,7 @@ export const NOTICE = {
   exitedIdle: 'Claude 退出了，再说话会自动接上。',
   mcp: '审批通道没连上，Claude 要做的事都会被拒绝。',
   notReceived: 'Claude 没有收到这句话，再说一遍。',
+  forkFailed: '没接上电脑上的对话，还在手表原来的对话里。',
 };
 
 export const CONTINUE_TEXT = '继续';
@@ -49,12 +54,14 @@ function folderExists(folder) {
 }
 
 // config: the `claude` section of config.json. projects: bridge/projects.json, validated. store: the state store.
-// mcp: {url, token} of the permission server. `start` is spawnClaude, or a stand-in for tests.
-export function createManager({ config, projects, store, mcp, start = spawnClaude, env = process.env, log = () => {}, now = () => Date.now(), isDir = folderExists }) {
+// mcp: {url, token} of the permission server. `start` is spawnClaude, or a stand-in for tests. `findDesktop(folder, exclude)`
+// is how a pickup finds the PC's conversation (handoff/find.js).
+export function createManager({ config, projects, store, mcp, start = spawnClaude, env = process.env, log = () => {}, now = () => Date.now(), isDir = folderExists, findDesktop = (folder, exclude) => latestDesktopSession(projectDir(folder), { exclude }) }) {
   const events = new EventEmitter();
   const live = new Set(); // every process started and not yet seen to exit, so that close() can end them all
   const turns = new Map(); // project -> turns answered since this bridge started
   const lastMs = new Map(); // project -> how long its last turn took
+  const pending = new Map(); // project -> {from, since}: a pickup whose fork claude has not started yet
   let active = projects.find((p) => p.name === store.project())?.name ?? projects[0].name;
   let current = null; // the session whose events count; null when no process is running for the active project
   let closed = false;
@@ -77,11 +84,13 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
       emit('failure', { kind: 'cwd', message: `找不到项目的文件夹：${project}` });
       return null;
     }
-    const session = { project, proc: null, resumed: Boolean(resume), gone: false, busy: false, tool: null, startedAt: 0, sent: [], idle: null, apiError: null, compacted: null, warnedMcp: false, totalUsd: 0 };
-    log(`claude: starting ${project}${resume ? ` and resuming ${resume.slice(0, 8)}` : ''}`);
+    const fork = pending.get(project) ?? null;
+    if (fork) resume = fork.from; // the PC's conversation, copied into a session of the watch's own
+    const session = { project, proc: null, resumed: Boolean(resume), fork, gone: false, busy: false, tool: null, startedAt: 0, sent: [], idle: null, apiError: null, compacted: null, warnedMcp: false, totalUsd: 0 };
+    log(`claude: starting ${project}${fork ? ` and forking ${resume.slice(0, 8)} from the PC` : resume ? ` and resuming ${resume.slice(0, 8)}` : ''}`);
     try {
       session.proc = start(
-        { command: config.command, args: claudeArgs({ model: config.model, mcpUrl: mcp.url, mcpToken: mcp.token, resume }), cwd: folder, env },
+        { command: config.command, args: claudeArgs({ model: config.model, mcpUrl: mcp.url, mcpToken: mcp.token, resume, fork: Boolean(fork) }), cwd: folder, env },
         { onEvent: (raw) => onEvent(session, raw), onJunk: (line) => log(`claude: ${line.slice(0, MAX_JUNK_LOG)}`), onExit: (info) => onExit(session, info) },
       );
     } catch (err) {
@@ -156,6 +165,10 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
 
   // claude prints `init` at the start of every turn, so it is also how a turn nobody asked for in this process is noticed.
   function onInit(session, ev) {
+    if (session.fork && pending.get(session.project) === session.fork) {
+      pending.delete(session.project); // the fork exists now: its id is the session from here on
+      store.setHandoff(session.project, { from: session.fork.from, session: ev.sessionId, since: session.fork.since });
+    }
     store.setSession(session.project, ev.sessionId); // the store keeps only what looks like a session id
     if (ev.walkie !== 'connected' && !session.warnedMcp) {
       session.warnedMcp = true;
@@ -197,15 +210,17 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
     emit('idle', { project });
   }
 
-  // The session claude was asked to resume is gone: forget it, say so, and go on in a new one with what was said and not answered.
+  // The session claude was asked to resume is gone. After a pickup that is the PC's conversation: say so and go on in the
+  // watch's own session. Otherwise forget it, say so, and go on in a new one. Either way with what was said and not answered.
   function replay(session) {
     const { project } = session;
     const unanswered = session.sent;
-    store.forgetSession(project);
+    if (session.fork) pending.delete(project);
+    else store.forgetSession(project);
     release(session);
     void session.proc.kill(); // it is ending by itself
-    emit('notice', { kind: 'no-session', text: MESSAGES['no-session'] });
-    const fresh = spawn(project); // the store has forgotten the session, so this one starts from nothing
+    emit('notice', session.fork ? { kind: 'fork-failed', text: NOTICE.forkFailed } : { kind: 'no-session', text: MESSAGES['no-session'] });
+    const fresh = spawn(project); // the watch's own session after a failed fork; after a lost one, nothing
     if (!fresh) {
       if (session.busy) emit('idle', { project });
       return;
@@ -221,6 +236,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
   function onExit(session, info) {
     live.delete(session);
     if (session.gone) return; // ended by us: a stop, a switch, the idle close
+    if (session.fork && pending.get(session.project) === session.fork) pending.delete(session.project); // the next message goes to the watch's own session
     release(session);
     const wasBusy = session.busy;
     log(`claude: ${session.project} exited (code ${info.code}, signal ${info.signal})`);
@@ -257,6 +273,8 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
   async function newSession() {
     const ended = current ? end(current) : null;
     store.forgetSession(active);
+    pending.delete(active);
+    store.clearHandoff(active);
     turns.delete(active);
     if (config.prewarm) spawn(active);
     await ended;
@@ -274,6 +292,22 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
     if (config.prewarm) spawn(active);
     await ended;
     return { speak: SAY.switched(active) };
+  }
+
+  // Carries on the PC's newest conversation of this project in a fork (the PC handoff spec, 4.1). Only a settled one: forking a
+  // conversation that is still answering would copy half a turn.
+  async function pickUp() {
+    const project = active;
+    const folder = projects.find((p) => p.name === project).path;
+    const found = findDesktop(folder, [store.sessionId(project), store.handoff(project)?.session].filter(Boolean));
+    if (!found) return { speak: SAY.noDesktop };
+    if (!found.settled) return { speak: SAY.desktopBusy };
+    const ended = current ? end(current) : null;
+    pending.set(project, { from: found.id, since: new Date(now()).toISOString() });
+    turns.delete(project);
+    if (config.prewarm) spawn(project);
+    await ended;
+    return { speak: SAY.pickedUp, screen: found.lastReply ? `${SAY.pickedUp}\n\n${found.lastReply}` : SAY.pickedUp };
   }
 
   function statusLine() {
@@ -302,7 +336,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
       store.setProject(active);
       if (config.prewarm && !current) spawn(active);
     },
-    // What to do about one thing he said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?}.
+    // What to do about one thing he said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?, screen?}.
     async handle({ intent, project, text }) {
       if (closed) return {};
       switch (intent) {
@@ -321,6 +355,8 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
           return newSession();
         case 'switch_project':
           return switchProject(project);
+        case 'pick_up':
+          return pickUp();
         case 'status':
           return { speak: statusLine() };
         default:

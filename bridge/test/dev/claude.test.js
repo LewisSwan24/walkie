@@ -408,7 +408,7 @@ test('--command is a JSON array of non-empty strings, otherwise an error that sh
 
 test('projectsFor: one folder, called dev, is the default; --cwd names another', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-pf-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   assert.deepEqual(projectsFor({}, { cwd: dir }), { projects: [{ name: 'dev', aliases: [], path: dir }], active: 'dev' });
   assert.deepEqual(projectsFor({ cwd: dir }, { cwd: 'C:\\somewhere\\else' }), { projects: [{ name: 'dev', aliases: [], path: dir }], active: 'dev' });
   assert.equal(projectsFor({ cwd: '.' }).projects[0].path, process.cwd(), 'a relative folder is made absolute: claude is started in it from another folder');

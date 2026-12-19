@@ -94,7 +94,7 @@ test('a snapshot that is whole but wrong rejects instead of hanging', async () =
 
 test('snapTo writes the screen as a PNG of the right size, in a folder that did not exist', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-snap-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const link = fakeLinkWithScreen(240, 135, () => GREEN);
   const file = path.join(dir, 'a', 'b', 'screen.png');
   const lines = [];
@@ -106,7 +106,7 @@ test('snapTo writes the screen as a PNG of the right size, in a folder that did 
 
 test('the snap command saves to --out, or to a stamped file in the default folder, and closes the link', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-snap-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   t.mock.method(console, 'log', () => {});
   const link = fakeLinkWithScreen(10, 4, () => RED);
   await snap([], { out: path.join(dir, 'x.png') }, async () => link, { dir: path.join(dir, 'unused') });
@@ -195,7 +195,7 @@ test('a screen that arrived whole but wrong is an error at once, not a reason to
 test('snapTo asks again for a lost chunk too, and writes the picture', async (t) => {
   t.mock.method(console, 'log', () => {});
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-snap-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const link = lossyLink([[3]]);
   const file = await snapTo(link, path.join(dir, 'lossy.png'), { timeoutMs: 50 });
   assert.deepEqual(pngSize(file), [8, 8]);

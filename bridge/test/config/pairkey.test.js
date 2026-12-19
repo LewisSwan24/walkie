@@ -9,7 +9,7 @@ import {
 
 function tempFile(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-pairkey-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return path.join(dir, 'sub', 'pair.key'); // the folder does not exist yet
 }
 const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => 0xa0 + i));

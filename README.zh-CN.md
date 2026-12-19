@@ -20,11 +20,17 @@ node tools/flash.mjs
 node bridge/bin/walkie.js
 ```
 
-`flash.mjs` 编译固件，写进 S3 的第二个应用分区并从那里启动。桥接程序 `walkie.js` 会先在当前项目里启动 Claude Code，再等 S3 从 USB 连上来。按住正面键说话，松开就发送。
+`flash.mjs` 编译固件，写进 S3 的第二个应用分区并从那里启动。桥接程序 `walkie.js` 会先在当前项目里启动 Claude Code，再等 S3 从 USB 连上来。按住正面键说话，松开就发送。在 Windows 上，`walkie.cmd` 会在 Windows Terminal 里打开桥接程序，程序停止后窗口也不关。
 
 S3 上同时装着 On The Beat 的手环固件。On The Beat 占第一个分区（app0），Walkie 在第二个（app1），所以不要对 S3 运行这个固件的 `pio test`。`pio run -t upload` 会转给 `tools/flash.mjs`，`firmware/guard.py` 会拒绝 `-t erase` 和 `-t uploadfs`。凡是要动 S3 的操作，都用 `tools/flash.mjs` 和 `tools/boot.mjs`。
 
 其余内容都在 Wiki 里（英文）：[需要准备什么](https://github.com/LewisSwan24/walkie/wiki/Setting-up)、[命令](https://github.com/LewisSwan24/walkie/wiki/Commands)、[配对](https://github.com/LewisSwan24/walkie/wiki/Pairing)，以及[离开数据线使用](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable)。设计文档和实施计划在 `docs/superpowers/`。
+
+## 接上电脑上的对话
+
+在手表上说「接上电脑」（或「接着电脑上的对话」），就能接着 Claude 桌面应用 Code 标签页里当前项目最新的那段对话往下聊。手表用的是一份副本（`--fork-session`），Code 标签页自己的会话不会被改动。那段对话还在回答时，手表会拒绝接上；在 git worktree 里运行的 Code 标签页会话也找不到。
+
+桥接程序运行期间，`http://127.0.0.1:8787/` 会实时显示手表上的对话（控制台会打印实际地址；在 `bridge/config.json` 里写 `"web": { "port": 9000 }` 可以换端口）。回到电脑前，在这个页面上按「复制交接记录」，再粘贴到 Code 标签页的会话里。记录里有接上之后在手表上说过的话，以及 Claude 改过的文件。
 
 ## 代码放在哪里
 
@@ -36,7 +42,7 @@ S3 上同时装着 On The Beat 的手环固件。On The Beat 占第一个分区�
 |---|---|
 | `protocol/` | the USB wire format (`frames.md`), its Python reference and the shared test vectors |
 | `firmware/` | the S3 firmware (PlatformIO). `lib/proto` (frames and payloads) and `lib/ui` (key gestures, key scripts, text paging, the state machine) are portable C++ that `host/run.mjs` also builds and tests on the PC; `src/` holds what needs the hardware: the USB link, audio, the screen |
-| `bridge/` | the PC side (Node 24): `src/link` is the USB link; `src/speech` talks to OpenAI and Gemini; `src/intent` and `src/config` decide what was said and read the settings; `src/claude` runs Claude Code, one process per project, resumed, stopped and switched, and `src/perm` is the permission endpoint it asks and the queue of approvals waiting for the wrist; `src/turn` takes a recording through speech and Claude and back (approvals, replies, the take that is a reason for a deny), `src/ui` decides what the S3 shows, `src/console.js` is the log and `src/main.js` wires it all together; `bin/walkie.js` is the bridge itself, `bin/walkie-dev.js` and `src/dev` are developer commands |
+| `bridge/` | the PC side (Node 24): `src/link` is the USB link; `src/speech` talks to OpenAI and Gemini; `src/intent` and `src/config` decide what was said and read the settings; `src/claude` runs Claude Code, one process per project, resumed, stopped and switched, and `src/perm` is the permission endpoint it asks and the queue of approvals waiting for the wrist; `src/turn` takes a recording through speech and Claude and back (approvals, replies, the take that is a reason for a deny), `src/handoff` finds the Code tab's newest conversation and writes the handoff transcript, `src/web` is the live page of the watch's conversation, `src/ui` decides what the S3 shows, `src/console.js` is the log and `src/main.js` wires it all together; `bin/walkie.js` is the bridge itself, `bin/walkie-dev.js` and `src/dev` are developer commands |
 | `tools/` | writing walkie into app1, choosing which app the S3 boots, and `gate-h.mjs`, the check of the screens and keys on the S3, and `gate-p5.mjs`, the check of pairing, the sealed link and ADPCM on it |
 
 </details>

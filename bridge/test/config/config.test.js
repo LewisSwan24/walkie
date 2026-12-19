@@ -101,3 +101,11 @@ test('an unreadable config file is an error', () => {
   };
   assert.throws(() => loadConfig({ file: 'C:/x/config.json', read }), /cannot read the config file C:\/x\/config\.json \(EACCES\)/);
 });
+
+test('the live page is on port 8787 unless set; 0 means any free port, and a port that is not one is refused', () => {
+  assert.deepEqual(DEFAULT_CONFIG.web, { port: 8787 });
+  const withPort = (port) => loadConfig({ read: () => JSON.stringify({ web: { port } }) });
+  assert.equal(withPort(0).web.port, 0);
+  assert.equal(withPort(9000).web.port, 9000);
+  for (const bad of [-1, 65536, 80.5]) assert.throws(() => withPort(bad), /web\.port must be a port number/, String(bad));
+});

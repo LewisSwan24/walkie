@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>walkie 对话</title>
+<style>
+:root { --bg: #f6f5f2; --fg: #1d1d1b; --muted: #6b6a66; --me: #dbe8ff; --card: #ffffff; --line: #e3e1db; --warn: #b03a2e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --fg: #ecebe7; --muted: #9b9a95; --me: #23344f; --card: #22221f; --line: #33322e; --warn: #f08a7e; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
+header { position: sticky; top: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+h1 { flex: 1; margin: 0; font-size: 15px; }
+#state { color: var(--muted); font-size: 13px; }
+#state.down { color: var(--warn); }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+button:disabled { cursor: default; color: var(--muted); }
+main { max-width: 860px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.said { align-self: flex-end; background: var(--me); }
+.reply { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+.tool, .note { align-self: flex-start; padding: 0 4px; color: var(--muted); font-size: 13px; }
+.tool.running::before { content: "… "; }
+.tool.done::before { content: "✓ "; }
+time { display: block; color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">walkie</h1>
+  <span id="state">连接中…</span>
+  <button id="copy" disabled>复制交接记录</button>
+</header>
+<main id="log"></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $('log');
+const tools = new Map();
+const LABEL = '复制交接记录';
+
+function add(kind, text, at) {
+  const near = innerHeight + scrollY >= document.body.scrollHeight - 80;
+  const div = document.createElement('div');
+  div.className = kind;
+  div.textContent = text;
+  if (at) {
+    const time = document.createElement('time');
+    time.textContent = new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    div.prepend(time);
+  }
+  log.append(div);
+  if (near) scrollTo(0, document.body.scrollHeight);
+  return div;
+}
+
+// The button says why it cannot copy, or that it can.
+async function refresh() {
+  try {
+    const res = await fetch('/handoff');
+    const text = await res.text();
+    $('copy').disabled = !res.ok;
+    $('copy').textContent = res.ok ? LABEL : text.trim();
+  } catch {
+    $('copy').disabled = true;
+  }
+}
+let soon = null;
+const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 500); };
+
+$('copy').addEventListener('click', async () => {
+  const res = await fetch('/handoff');
+  const text = await res.text();
+  if (!res.ok) return refresh();
+  await navigator.clipboard.writeText(text);
+  $('copy').textContent = '已复制';
+  setTimeout(() => ($('copy').textContent = LABEL), 2000);
+});
+
+const source = new EventSource('/events');
+const on = (name, fn) => source.addEventListener(name, (e) => fn(JSON.parse(e.data)));
+source.addEventListener('open', () => { $('state').textContent = '已连接'; $('state').className = ''; });
+source.addEventListener('error', () => { $('state').textContent = 'walkie 没在运行'; $('state').className = 'down'; });
+on('session', (d) => {
+  log.replaceChildren();
+  tools.clear();
+  $('title').textContent = `walkie · ${d.project}`;
+  refresh();
+});
+on('waiting', () => add('note', '这个项目在手表上还没有对话，说第一句后就会出现在这里。'));
+on('said', (d) => { add('msg said', d.text, d.at); refreshSoon(); });
+on('reply', (d) => { add('msg reply', d.text, d.at); refreshSoon(); });
+on('tool', (d) => tools.set(d.id, add('tool running', d.detail ? `${d.name}：${d.detail}` : d.name)));
+on('done', (d) => tools.get(d.id)?.classList.replace('running', 'done'));
+</script>
+</body>
+</html>
