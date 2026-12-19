@@ -64,12 +64,15 @@ test('the link is not ready until a sealed frame opens: with another key it neve
 test('a plain frame on a sealed link is refused, and 8 refusals in a row start the handshake over with a new nonce', async (t) => {
   const { device, link, seen } = await connect(t, { s3: { master: KEY }, link: { master: KEY }, nonces: [0x11, 0x22, 0x33] });
   await until(() => link.ready, 'ready');
-  const before = seen.pong.length;
-  device.feed(TYPE.PONG, pong(5), 0, { plain: true });
+  // The link pings as soon as it is ready and every second after, and the stand-in answers each PING with a sealed PONG,
+  // so PONGs keep arriving while this runs. The plain one carries a token the link never sends; it is that one that must
+  // not be taken, whatever else comes in meanwhile.
+  const PLAIN_TOKEN = 0xc0ffee;
+  device.feed(TYPE.PONG, pong(PLAIN_TOKEN), 0, { plain: true });
   await settleFor();
-  assert.equal(seen.pong.length, before, 'the plain PONG was not taken');
+  assert.ok(!seen.pong.some((p) => p.token === PLAIN_TOKEN), 'the plain PONG was not taken');
   assert.equal(link.ready, true, 'one refusal is not the end of the link');
-  for (let i = 0; i < 7; i++) device.feed(TYPE.PONG, pong(5), 0, { plain: true });
+  for (let i = 0; i < 7; i++) device.feed(TYPE.PONG, pong(PLAIN_TOKEN), 0, { plain: true });
   await until(() => seen.down.length > 0, 'the link to be called down');
   assert.match(seen.down[0], /refused/);
   await until(() => device.frames(TYPE.HELLO).some((f) => f.payload.readUInt32LE(1) === 0x22), 'a HELLO with the next nonce');
