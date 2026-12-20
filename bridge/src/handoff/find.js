@@ -8,7 +8,7 @@ import { SESSION_ID } from '../config/state.js';
 import { conversation, parseEntries, textOf, toolUses } from './entries.js';
 
 export const DESKTOP = 'claude-desktop';
-const LAST_REPLY_CHARS = 120; // the screen shows the start of it, so that he sees which conversation was taken
+const LAST_REPLY_CHARS = 120; // the screen shows the start of it, so that they see which conversation was taken
 const INTERRUPTED = /^\[Request interrupted by user/;
 
 // Claude Code keeps a folder's sessions in ~/.claude/projects/<the path with every non-alphanumeric character made '-'>.
@@ -16,7 +16,7 @@ export function projectDir(folder, home = homedir()) {
   return path.join(home, '.claude', 'projects', folder.replace(/[^A-Za-z0-9]/g, '-'));
 }
 
-// A turn is over when Claude's last entry is text with no tool call, or when he interrupted it.
+// A turn is over when Claude's last entry is text with no tool call, or when they interrupted it.
 function settled(last) {
   const content = last.message?.content;
   if (last.type === 'user') return INTERRUPTED.test(textOf(content));

@@ -35,7 +35,7 @@ test('the first request is shown at once, with its tool, preview and tool use id
   assert.equal(approvals.pending(), 0);
 });
 
-test('a denial says who refused and not to try again, and carries the reason he spoke, if he did', async (t) => {
+test('a denial says who refused and not to try again, and carries the reason they spoke, if they did', async (t) => {
   const { approvals } = setup(t);
   const plain = ask(approvals);
   approvals.answer(1, { allow: false });

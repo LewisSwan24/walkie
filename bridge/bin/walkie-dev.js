@@ -41,6 +41,12 @@ const commands = {
   selftest: () => import('../src/dev/selftest.js'),
 };
 
+// --help or -h alone: the usage, and nothing else is loaded or opened.
+if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) {
+  console.log(USAGE);
+  process.exit(0);
+}
+
 let parsed;
 try {
   parsed = parseArgs(process.argv.slice(2));

@@ -27,7 +27,7 @@
 
 ## Review Focus
 
-1. **A Code tab session that ends in a local command or an interrupt.** He ran `/model` or pressed Esc and walked away; picking up should work, not say 「电脑那边还在忙」 forever. Local-command echoes are not turns; an interrupt marker counts as settled (tests in Task 2).
+1. **A Code tab session that ends in a local command or an interrupt.** They ran `/model` or pressed Esc and walked away; picking up should work, not say 「电脑那边还在忙」 forever. Local-command echoes are not turns; an interrupt marker counts as settled (tests in Task 2).
 2. **A line half-written when the page reads it.** Claude Code appends a line in pieces; the page must wait for the rest, not drop or garble it (test in Task 6).
 3. **Two pages open at once, or a page that reconnects.** Each gets the whole conversation once, nothing twice (test in Task 6).
 4. **A project folder with non-ASCII characters** (a Chinese folder name). The directory rule replaces each such character with `-` like Claude Code does (test in Task 2).
@@ -175,7 +175,7 @@ test('both prompts list every intent and say what pick_up is', () => {
   const classify = classifyPrompt({ projects });
   const hear = hearPrompt({ projects });
   for (const p of [classify, hear]) assert.ok(p.includes('switch_project, status, pick_up'), p);
-  assert.ok(classify.includes('pick_up: carry on the conversation he was having with Claude on the PC'));
+  assert.ok(classify.includes('pick_up: carry on the conversation they were having with Claude on the PC'));
   assert.ok(hear.includes('接上电脑 -> pick_up'));
 });
 ```
@@ -203,7 +203,7 @@ export const INTENTS = ['to_claude', 'stop', 'continue', 'compact', 'new_session
 
 ```js
 intent is one of: ${INTENTS.join(', ')}.
-pick_up: carry on the conversation he was having with Claude on the PC (接上电脑, 接着电脑上的对话).
+pick_up: carry on the conversation they were having with Claude on the PC (接上电脑, 接着电脑上的对话).
 ```
 
 and in `hearPrompt` replace `intent is one of: to_claude, stop, continue, compact, new_session, switch_project, status.` with `intent is one of: ${INTENTS.join(', ')}.`, and append ` 接上电脑 -> pick_up.` to the end of its `Examples:` line (after `继续 -> continue.`).
@@ -409,7 +409,7 @@ import { SESSION_ID } from '../config/state.js';
 import { conversation, parseEntries, textOf, toolUses } from './entries.js';
 
 export const DESKTOP = 'claude-desktop';
-const LAST_REPLY_CHARS = 120; // the screen shows the start of it, so that he sees which conversation was taken
+const LAST_REPLY_CHARS = 120; // the screen shows the start of it, so that they see which conversation was taken
 const INTERRUPTED = /^\[Request interrupted by user/;
 
 // Claude Code keeps a folder's sessions in ~/.claude/projects/<the path with every non-alphanumeric character made '-'>.
@@ -417,7 +417,7 @@ export function projectDir(folder, home = homedir()) {
   return path.join(home, '.claude', 'projects', folder.replace(/[^A-Za-z0-9]/g, '-'));
 }
 
-// A turn is over when Claude's last entry is text with no tool call, or when he interrupted it.
+// A turn is over when Claude's last entry is text with no tool call, or when they interrupted it.
 function settled(last) {
   const content = last.message?.content;
   if (last.type === 'user') return INTERRUPTED.test(textOf(content));
@@ -762,7 +762,7 @@ test('a new session drops a pickup not yet made and the handoff already made', a
 
 - [ ] **Step 2: Write the failing turn test**
 
-In `test/turn/turn.test.js`, after the test `what he says is passed on as classified…`:
+In `test/turn/turn.test.js`, after the test `what they say is passed on as classified…`:
 
 ```js
 test('a result with its own screen text shows that, and speaks only the short line', async () => {
@@ -884,7 +884,7 @@ Expected: FAIL — the new manager tests (`pick_up` resolves `{}`; `SAY.pickedUp
 - [ ] **Step 5: Implement in `turn.js`**
 
 ```js
-  // A line for him to read, and the same line spoken; `screen`, when given, is read instead of it.
+  // A line for them to read, and the same line spoken; `screen`, when given, is read instead of it.
   function announce(text, screen = text) {
     show('reply', UI_STATE.REPLY, { text: screen });
     speak(text);
@@ -1017,7 +1017,7 @@ export function buildTranscript(entries, since) {
     const content = entry.message?.content;
     if (entry.type === 'user') {
       const said = textOf(content).trim();
-      if (!said) continue; // a tool's result, not something he said
+      if (!said) continue; // a tool's result, not something they said
       turns += 1;
       lines.push(`你：${said}`);
       continue;
@@ -1273,7 +1273,7 @@ Expected: FAIL with `Cannot find module '…/src/web/server.js'`.
 - [ ] **Step 3: Implement `events.js`**
 
 ```js
-// One line of a session file as what the live page shows (the PC handoff spec, 4.3): what he said, what Claude answered, the
+// One line of a session file as what the live page shows (the PC handoff spec, 4.3): what they said, what Claude answered, the
 // tool it is using and when that tool is done.
 import { extractVoice } from '../claude/voice.js';
 import { isTurn, textOf, toolUses } from '../handoff/entries.js';

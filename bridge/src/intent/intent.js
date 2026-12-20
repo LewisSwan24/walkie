@@ -44,7 +44,7 @@ export function parseAnswer(raw) {
 const bare = (s) => s.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 
 // True when `text` is `transcript` with at most its filler sounds taken out: a cleaned-up request may drop 嗯 and "um",
-// never a word. A model that tidies 不要删除数据库 into 删除数据库 has inverted what he asked for.
+// never a word. A model that tidies 不要删除数据库 into 删除数据库 has inverted what they asked for.
 export function isCleanup(text, transcript) {
   const a = bare(withoutSounds(text));
   return a !== '' && a === bare(withoutSounds(transcript));
@@ -63,7 +63,7 @@ export function validateAnswer(raw, { projects, transcript = '' }) {
   if (answer.intent === 'to_claude') {
     const said = transcript.trim();
     const cleaned = typeof answer.text === 'string' ? answer.text.trim() : '';
-    const text = cleaned && isCleanup(cleaned, said) ? cleaned : said; // the model's words are only ever his own, minus the sounds
+    const text = cleaned && isCleanup(cleaned, said) ? cleaned : said; // the model's words are only ever their own, minus the sounds
     return hasWords(text) ? { intent: 'to_claude', project: null, text } : null;
   }
   return { intent: answer.intent, project: null, text: '' };

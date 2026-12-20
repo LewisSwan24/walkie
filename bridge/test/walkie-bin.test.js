@@ -33,6 +33,15 @@ test('a flag it does not know, or a word it has no use for, stops it with exit 2
   }
 });
 
+test('--help and -h print the usage and exit 0, before any key is loaded or any port opened', () => {
+  for (const flag of ['--help', '-h']) {
+    const r = run(flag);
+    assert.equal(r.status, 0, flag);
+    assert.match(r.out, /^usage: node bridge\/bin\/walkie\.js/, flag);
+    assert.equal(r.err, '', flag);
+  }
+});
+
 test('pair takes only --forget and --port, --forget is only for pair, and --codec is pcm or adpcm', () => {
   for (const args of [['pair', '--bogus'], ['pair', 'now'], ['pair', '--clean-env'], ['pair', '--codec', 'adpcm'], ['--forget'], ['--codec', 'opus'], ['--codec']]) {
     const r = run(...args);

@@ -7,7 +7,7 @@
 //   reply   {project, kind, voice, screen, text, tagged, turns, ms, costUsd}   what Claude answered; kind 'reply' or 'compact'; costUsd is what that turn cost
 //   idle    {project}                                the turn is over however it ended: every run of `working` ends in one
 //   notice  {kind, text}                             news that is not a failure
-//   failure {kind, message}                          something he has to do at the PC, or try again later
+//   failure {kind, message}                          something they have to do at the PC, or try again later
 //   project {name}                                   the active project changed
 // The failure event is not called "error": an EventEmitter throws when it emits 'error' and nobody listens.
 import { EventEmitter } from 'node:events';
@@ -246,7 +246,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
     if (wasBusy) emit('idle', { project: session.project });
   }
 
-  // ---- what he says
+  // ---- what they say
 
   function say(text) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -336,7 +336,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
       store.setProject(active);
       if (config.prewarm && !current) spawn(active);
     },
-    // What to do about one thing he said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?, screen?}.
+    // What to do about one thing they said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?, screen?}.
     async handle({ intent, project, text }) {
       if (closed) return {};
       switch (intent) {

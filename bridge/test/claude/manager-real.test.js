@@ -101,7 +101,7 @@ test('with prewarm the process is started before the first message, and the mess
   assert.equal(starts().length, 1);
 });
 
-test('a Write is asked about on the wrist, and happens only if he allows it', async (t) => {
+test('a Write is asked about on the wrist, and happens only if they allow it', async (t) => {
   const { approvals, shown, of, project, say, idles } = await world(t);
   await say('!write out.txt');
   await until(() => shown.length === 1, 'the approval request');
@@ -114,7 +114,7 @@ test('a Write is asked about on the wrist, and happens only if he allows it', as
   assert.ok(of('working').some((w) => w.tool === 'Write'));
 });
 
-test('a Write he refuses does not happen, and Claude is told', async (t) => {
+test('a Write they refuse does not happen, and Claude is told', async (t) => {
   const { approvals, shown, of, project, say, idles } = await world(t);
   await say('!write out.txt');
   await until(() => shown.length === 1, 'the approval request');
@@ -188,7 +188,7 @@ test('a model claude does not know is a failure of kind model', async (t) => {
   assert.deepEqual(of('failure'), [{ kind: 'model', message: MESSAGES.model }]);
 });
 
-test('a process that dies in the middle of a turn: he is told once, and the next message resumes', async (t) => {
+test('a process that dies in the middle of a turn: they are told once, and the next message resumes', async (t) => {
   const { of, names, starts, store, say, idles } = await world(t);
   await say('你好');
   await until(idles(1), 'the first answer');
@@ -229,7 +229,7 @@ test('after the idle time the input is closed, the exit is no news, and the next
   assert.ok(store.sessionId('proj'));
 });
 
-test('a session that is no longer there: he is told, and the message is answered in a new one', async (t) => {
+test('a session that is no longer there: they are told, and the message is answered in a new one', async (t) => {
   const store = createStateStore({ file: null });
   store.setSession('proj', SESSION);
   const { of, say, idles } = await world(t, { store });

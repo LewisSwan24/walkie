@@ -19,13 +19,13 @@
 
 Plans 3 and 4 are written once the plan before them has landed, so that each can use what the previous one measured.
 
-Tasks 1, 11 and 12 are live: they call a provider for real, or open the S3's port, and they need him. Run them on the main thread. Tasks 2 to 10 are pure code and tests, and each can go to a worker.
+Tasks 1, 11 and 12 are live: they call a provider for real, or open the S3's port, and they need them. Run them on the main thread. Tasks 2 to 10 are pure code and tests, and each can go to a worker.
 
 ## Global Constraints
 
-- **Live steps need his fresh yes.** Only Tasks 1, 11 and 12 call OpenAI or Gemini for real or open COM8. Before each such step, ask him with the AskUserQuestion tool and say exactly what leaves the PC, where it goes, and which port opens. Only a clear yes in that answer counts. Not 「继续」 in chat, and not a yes given for a different step. Nothing in Tasks 2 to 10 touches the network, the keys file or a serial port: their tests run on a scripted `fetch`.
+- **Live steps need their fresh yes.** Only Tasks 1, 11 and 12 call OpenAI or Gemini for real or open COM8. Before each such step, ask them with the AskUserQuestion tool and say exactly what leaves the PC, where it goes, and which port opens. Only a clear yes in that answer counts. Not 「继续」 in chat, and not a yes given for a different step. Nothing in Tasks 2 to 10 touches the network, the keys file or a serial port: their tests run on a scripted `fetch`.
 - **The keys are never read or printed by whoever runs this plan.** `%APPDATA%\walkie\keys.env` holds `OPENAI_API_KEY` and `GEMINI_API_KEY`; an environment variable of the same name overrides the file. The file sits outside every repo and its values are never logged. Only the programs in this plan read it, and they print which keys are present, never what they are. Never `cat` it, never paste it, never put a key in a commit, a test or a message. (Spec §6.3.)
-- **Recordings are his voice.** `bridge/takes/` is gitignored and its files are never committed. A recording leaves this PC only in Task 11, only the twelve takes named there, and only after his yes for that step.
+- **Recordings are their voice.** `bridge/takes/` is gitignored and its files are never committed. A recording leaves this PC only in Task 11, only the twelve takes named there, and only after their yes for that step.
 - Node 24, ESM, `node:test`. The bridge's dependencies stay `serialport` alone in this plan; OpenAI and Gemini are called with `fetch`. (Spec §6.3.)
 - Provider chain, from spec §6.5:
   - Transcribe: `gpt-transcribe`, timeout 3 s plus 10% of the clip's length. Fallback `gemini-3.8-flash`, then `gemini-3.1-flash-lite`, hearing and classifying in one call, 8 s. Last resort 「没听清，再说一次」 and nothing sent.
@@ -45,7 +45,7 @@ Tasks 1, 11 and 12 are live: they call a provider for real, or open the S3's por
 What a person using this is most likely to meet, that the spec does not spell out. Each line names the tests that pin it (a test titled in a task below), and Task 11 checks the first against the real provider.
 
 1. **A key held with nothing said** (a breath, a cough, the transcriber's 「嗯」): the device shows 「没听清，再说一次」 and nothing reaches Claude. Pinned in Task 9 by `a clip with under 300 ms left after the trim goes nowhere`, `an empty transcript is 没听清 and goes nowhere, not even to the fallback` and `a lone filler sound is 没听清 too, and a filler in front of a request is not`, and in Task 4 by `a lone filler sound is not an instruction, and a word after it is`.
-2. **A command word inside a real request.** 「停止服务之前先备份数据库」 goes to Claude; it is never taken for a stop, even when no model can classify. A model answer that invents an intent, names a project that does not exist, or rewrites what he said is not trusted either. Pinned in Task 4 by `a command word inside a request is not a command`, `answers that are not answers are refused` and `to_claude falls back to the transcript when the text is empty or adds something`, and in Task 9 by `the work request that contains 停止 is never taken for a stop, even when no model can classify` and `an answer the validator rejects is not trusted: a fixed phrase decides, and the provider is not skipped`.
+2. **A command word inside a real request.** 「停止服务之前先备份数据库」 goes to Claude; it is never taken for a stop, even when no model can classify. A model answer that invents an intent, names a project that does not exist, or rewrites what they said is not trusted either. Pinned in Task 4 by `a command word inside a request is not a command`, `answers that are not answers are refused` and `to_claude falls back to the transcript when the text is empty or adds something`, and in Task 9 by `the work request that contains 停止 is never taken for a stop, even when no model can classify` and `an answer the validator rejects is not trusted: a fixed phrase decides, and the provider is not skipped`.
 3. **A provider that hangs or answers 503.** One time limit is spent, then that one step of that one provider is skipped for 5 minutes (a failing voice must not silence the transcriber), and the console line names the provider and the reason without any key in it. Pinned in Task 9 by `a classifier that does not answer in 3.5 s is skipped for 5 minutes, then asked again`, `an OpenAI voice with no audio after 3 s gives way to Gemini, and only its speaking is skipped` and `when nobody can transcribe, the clip is 没听清 and the console says so, with no key in it`, and in Tasks 7 and 8 by `an error that echoes the key back leaves no key in the message`.
 4. **The side key pressed while a reply is still streaming.** The provider's request is let go of at once, no more audio is queued, and the S3 is told to stop. Pinned in Task 5 by `stopping a reply that is playing sends STOP_AUDIO and an EOS, and lets go of the source` and in Task 9 by `stopping a reply that is playing lets go of the provider at once` and `a player that stops reading lets go of the provider too`.
 5. **Audio that arrives in pieces of any size.** HTTP chunks do not respect 16-bit samples, and one stray byte must not turn every later sample into noise. Pinned in Task 2 by `chunk sizes do not change the result, even chunks that split a sample` and in Task 5 by `chunks that split samples still reach the S3 byte for byte, in even frames`.
@@ -55,7 +55,7 @@ What a person using this is most likely to meet, that the spec does not spell ou
 ```
 README.md                                   Layout row, Prerequisites (the keys), the developer command list
 bridge/config.json                          voice, models, time limits, loudness: the spec's numbers
-bridge/projects.json                        the projects he can switch to by voice (a draft from his folders; he confirms it)
+bridge/projects.json                        the projects they can switch to by voice (a draft from their folders; they confirm it)
 bridge/src/config/keys.js                   keys.env plus environment variables; never printed
 bridge/src/config/config.js                 config.json over defaults, checked strictly
 bridge/src/config/projects.js               projects.json: names, aliases, paths
@@ -86,7 +86,7 @@ docs/superpowers/specs/2026-09-29-walkie-design.md   §6.5 records three decisio
 - Consumes: nothing from the repo. The script reads `GEMINI_API_KEY` from the environment or from `%APPDATA%\walkie\keys.env` by itself and prints no key.
 - Produces: one line per call (model, try, HTTP status, time, a short note) and one summary line per model. Task 12 copies the summary lines into spec §10.
 
-**Why it is first.** On 29 Sep every Gemini flash model except `gemini-3.1-flash-lite` answered 503, and flash-lite took 7 s (spec §3, D6). He approved this plan on the condition that its first step measures whether that is still so. The answer tells you how far to trust the fallback while you build it. It changes no code unless a model name turns out to be wrong (Step 5).
+**Why it is first.** On 29 Sep every Gemini flash model except `gemini-3.1-flash-lite` answered 503, and flash-lite took 7 s (spec §3, D6). They approved this plan on the condition that its first step measures whether that is still so. The answer tells you how far to trust the fallback while you build it. It changes no code unless a model name turns out to be wrong (Step 5).
 
 - [ ] **Step 1: Write the probe**
 
@@ -94,7 +94,7 @@ It sends fixed English and Chinese sentences to `generateContent` on the three m
 
 ```js
 // Is Gemini's generateContent answering right now? Calls each model walkie may use a few times with a fixed
-// sentence and prints the status and the time of every call. Nothing of his is sent: no recording, no project name.
+// sentence and prints the status and the time of every call. Nothing of their is sent: no recording, no project name.
 // The key comes from GEMINI_API_KEY or from %APPDATA%\walkie\keys.env. It is never printed.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -201,22 +201,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 Run: `node --check <scratchpad>\gemini-probe.mjs`
 Expected: no output and exit code 0. This step sends nothing.
 
-- [ ] **Step 3: Ask for his yes**
+- [ ] **Step 3: Ask for their yes**
 
-Ask him with the AskUserQuestion tool. What leaves the PC: 9 small requests to Google's Gemini API (three tries on each of `gemini-3.8-flash`, `gemini-3.1-flash-lite` and `gemini-3.8-flash-tts`), each carrying a fixed test sentence, with his `GEMINI_API_KEY` in the request header. Nothing recorded and nothing about his projects. It costs a few cents at most. Suggested question: 「现在对 Gemini 发 9 次固定的测试句子（不含你的录音和项目信息），看它还是不是 503，可以吗？」 Do not run Step 4 without a yes.
+Ask them with the AskUserQuestion tool. What leaves the PC: 9 small requests to Google's Gemini API (three tries on each of `gemini-3.8-flash`, `gemini-3.1-flash-lite` and `gemini-3.8-flash-tts`), each carrying a fixed test sentence, with their `GEMINI_API_KEY` in the request header. Nothing recorded and nothing about their projects. It costs a few cents at most. Suggested question: 「现在对 Gemini 发 9 次固定的测试句子（不含你的录音和项目信息），看它还是不是 503，可以吗？」 Do not run Step 4 without a yes.
 
 - [ ] **Step 4: Run the probe**
 
 Run: `node <scratchpad>\gemini-probe.mjs`
 Allow up to four minutes: a call that hangs is cut off after 20 s.
-Expected: a line `GEMINI_API_KEY is set. Three tries per model, fixed test sentences only.`, nine lines of the form `gemini-3.8-flash       try 1: 503                  1432 ms  …`, a blank line, then one summary line per model, for example `gemini-3.1-flash-lite: 3 of 3 answered 200, median 6900 ms`. If the first line says the key is not set, nothing was sent: tell him, and go on to Task 3, because nothing before Task 11 needs Gemini.
+Expected: a line `GEMINI_API_KEY is set. Three tries per model, fixed test sentences only.`, nine lines of the form `gemini-3.8-flash       try 1: 503                  1432 ms  …`, a blank line, then one summary line per model, for example `gemini-3.1-flash-lite: 3 of 3 answered 200, median 6900 ms`. If the first line says the key is not set, nothing was sent: tell them, and go on to Task 3, because nothing before Task 11 needs Gemini.
 
 - [ ] **Step 5: Read the result, and keep the three summary lines**
 
 - Some 200s: the fallback is usable. Go on.
 - 503s or timeouts on the flash models and 200s on `gemini-3.1-flash-lite`: the same picture as 29 Sep. Go on; the chain is built for exactly this (hear with the flash model, then flash-lite).
-- 404 on a model: that name in spec §6.5 is out of date. Stop and ask him which model to use instead. Do not guess a name. The names are in `bridge/config.json` (Task 3), under `models`, and Task 12 fixes the spec.
-- 400, 401 or 403: the key is wrong or has no access to that model. Tell him, then go on; nothing before Task 11 needs Gemini.
+- 404 on a model: that name in spec §6.5 is out of date. Stop and ask them which model to use instead. Do not guess a name. The names are in `bridge/config.json` (Task 3), under `models`, and Task 12 fixes the spec.
+- 400, 401 or 403: the key is wrong or has no access to that model. Tell them, then go on; nothing before Task 11 needs Gemini.
 
 There is no commit in this task: the repo has not changed. Keep the summary lines for Task 12.
 
@@ -236,7 +236,7 @@ There is no commit in this task: the repo has not changed. Keep the summary line
   - `processAll(pcm, settings, rate = 24000): Buffer`: the chain over one buffer (offline use and tests)
   - `applyLoudness(source, settings, rate = 24000): AsyncGenerator<Buffer>`: the chain over an async or sync iterable of chunks; Task 9 puts it after the speaking provider
 
-The spec's chain is high-pass at 300 Hz, a feed-forward compressor at about -34 dBFS (ratio 12, attack 1 ms, release 40 ms), a fixed makeup gain and a limiter at 0.98 of full scale with a few milliseconds of lookahead. A stream cannot be normalised to its own peak the way ffmpeg's `normalize` step did for variant 5, so the makeup gain is a constant. 27.5 dB was calibrated on the Stage 0 `marin` sample (6.55 s at 24 kHz): this chain gives RMS 7526 and peak 32113, where the offline chain behind variant 5 gave RMS 7561 and peak 32000. Variant 5 itself was a quieter normalisation (RMS 5802), and he judges by ear, so Task 12 measures a fresh `marin` reply and has him listen on the S3 with magnification 2; if it distorts, `makeupDb` is the one number to lower, in `bridge/config.json` and in `DEFAULT_LOUDNESS` above (Task 12 says how).
+The spec's chain is high-pass at 300 Hz, a feed-forward compressor at about -34 dBFS (ratio 12, attack 1 ms, release 40 ms), a fixed makeup gain and a limiter at 0.98 of full scale with a few milliseconds of lookahead. A stream cannot be normalised to its own peak the way ffmpeg's `normalize` step did for variant 5, so the makeup gain is a constant. 27.5 dB was calibrated on the Stage 0 `marin` sample (6.55 s at 24 kHz): this chain gives RMS 7526 and peak 32113, where the offline chain behind variant 5 gave RMS 7561 and peak 32000. Variant 5 itself was a quieter normalisation (RMS 5802), and they judge by ear, so Task 12 measures a fresh `marin` reply and has them listen on the S3 with magnification 2; if it distorts, `makeupDb` is the one number to lower, in `bridge/config.json` and in `DEFAULT_LOUDNESS` above (Task 12 says how).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -970,7 +970,7 @@ export function loadConfig({ file = defaultConfigFile(), read = readFileSync } =
 Create `bridge/src/config/projects.js`:
 
 ```js
-// bridge/projects.json: [{name, aliases, path}], the projects he can switch between by voice (spec 6.3).
+// bridge/projects.json: [{name, aliases, path}], the projects they can switch between by voice (spec 6.3).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1078,7 +1078,7 @@ Create `bridge/config.json`:
 }
 ```
 
-`bridge/projects.json` is a draft: the folders under `C:\Users\you\Documents` that are his projects, with the spoken names he is likely to use. Step 5 has him confirm it.
+`bridge/projects.json` is a draft: the folders under `C:\Users\you\Documents` that are their projects, with the spoken names they are likely to use. Step 5 has them confirm it.
 
 Create `bridge/projects.json`:
 
@@ -1099,9 +1099,9 @@ Create `bridge/projects.json`:
 Run: `node --test bridge/test/config/keys.test.js bridge/test/config/config.test.js bridge/test/config/projects.test.js`
 Expected: PASS, 25 tests.
 
-- [ ] **Step 5: Have him confirm the project list**
+- [ ] **Step 5: Have them confirm the project list**
 
-This is a question, not a live step: it sends nothing anywhere. Show him the seven entries of `bridge/projects.json` (name, aliases, folder) and ask with the AskUserQuestion tool whether to keep them. Two things to say while you ask: the aliases are what the classifier will accept when he says 「切到语音助手」 or 「换到手环项目」, so he should name the ones he actually says; and Stage 0's table had a project `verbatim`, but no folder of that name exists under `Documents`, so it is left out. Apply his answer to `bridge/projects.json` (names are letters, digits, `.`, `_` and `-`; paths are absolute; one word may not name two projects) and run Step 4 again.
+This is a question, not a live step: it sends nothing anywhere. Show them the seven entries of `bridge/projects.json` (name, aliases, folder) and ask with the AskUserQuestion tool whether to keep them. Two things to say while you ask: the aliases are what the classifier will accept when they say 「切到语音助手」 or 「换到手环项目」, so they should name the ones they actually say; and Stage 0's table had a project `verbatim`, but no folder of that name exists under `Documents`, so it is left out. Apply their answer to `bridge/projects.json` (names are letters, digits, `.`, `_` and `-`; paths are absolute; one word may not name two projects) and run Step 4 again.
 
 - [ ] **Step 6: Commit**
 
@@ -1129,7 +1129,7 @@ git commit -m "Bridge: keys, settings and project list for the speech chain" -m 
   - `hearSchema(classify): object`, the schema Gemini answers with when it hears the audio: a `transcript` always, and `intent`, `project`, `text` when `classify` is true
   - `parseAnswer(raw): object | null` (an object, JSON text, or JSON text inside a markdown fence; anything else is `null`)
   - `isCleanup(text, transcript): boolean` (true when `text` only leaves words out of `transcript`)
-  - `validateAnswer(raw, {projects, transcript = ''}): {intent, project, text} | null`. `null` means "not an answer": an unknown intent, a `switch_project` whose project does not exist, a `to_claude` with nothing to say. A command intent comes back with `project` and `text` emptied. For `to_claude`, `text` is the model's cleaned-up request when that only drops words from the transcript and the transcript itself otherwise, so a model can never put words in his mouth.
+  - `validateAnswer(raw, {projects, transcript = ''}): {intent, project, text} | null`. `null` means "not an answer": an unknown intent, a `switch_project` whose project does not exist, a `to_claude` with nothing to say. A command intent comes back with `project` and `text` emptied. For `to_claude`, `text` is the model's cleaned-up request when that only drops words from the transcript and the transcript itself otherwise, so a model can never put words in their mouth.
   - `fixedPhrase(transcript, projects): {intent, project, text} | null`: the last resort when no model gave a valid intent. A phrase counts only when it is the whole utterance, so 「停止服务之前先备份数据库」 is work for Claude and never a stop; 「继续吧」, case, spaces and punctuation do not matter. A miss is cheap: the utterance goes to Claude as text.
   - `isFiller(transcript): boolean`: a lone 「嗯」, 「呃…」 or "um" is a sound, not a request. The chain (Task 9) treats it as 「没听清」.
   - `transcriptionPrompt(projects): string`, `classifyPrompt({projects, currentProject = null, busy = false}): string`, `hearPrompt({projects, currentProject = null, busy = false, classify = true}): string`
@@ -1140,7 +1140,7 @@ git commit -m "Bridge: keys, settings and project list for the speech chain" -m 
 Create `bridge/test/fixtures/utterances.js`:
 
 ```js
-// What he might say, and what each thing means. `fixed: true` marks the whole-utterance commands the fixed-phrase
+// What they might say, and what each thing means. `fixed: true` marks the whole-utterance commands the fixed-phrase
 // table must catch on its own; everything else it must leave alone (a model decides, or it goes to Claude as text).
 // The first ten are the Stage 0 classification set (spec section 3): gpt-6-luna at reasoning_effort "none" got 10 of 10.
 export const UTTERANCES = [
@@ -1479,7 +1479,7 @@ const TERMS = ['Claude', 'npm', 'git', 'commit', 'PlatformIO', 'on-the-beat'];
 
 const state = ({ currentProject, busy }) => `Current project: ${currentProject ?? 'none'}. Claude is ${busy ? 'working' : 'idle'}.`;
 
-// A hint for the transcription model: project names and the technical words he mixes into Mandarin.
+// A hint for the transcription model: project names and the technical words they mix into Mandarin.
 export function transcriptionPrompt(projects) {
   const words = [...new Set([...projectWords(projects), ...TERMS])];
   return `程序员对着 Claude Code 说的普通话，夹杂英文技术词。常见词：${words.join('、')}。`;
@@ -3035,7 +3035,7 @@ This is the file that knows the order, the limits and the last resorts of spec �
     - `say(text, {only, signal}?)`: resolves as soon as a provider has produced its first audio, with `{provider, audio}`. `audio` is an async iterable of 24 kHz PCM16 chunks that have been through the loudness chain, ready for `Link.playStream`. The caller must play it to the end or abort `signal`; either lets go of the provider's request. It rejects with a `SpeechError` of kind `unavailable` when nobody can speak: the caller shows the text and plays `failureTone()`.
   - `only` names one provider (`'openai'` or `'gemini'`) to use and nothing else. The developer commands use it to test a provider on purpose: it ignores the skip windows and never starts one.
 
-**Decisions made here, for him to overrule:**
+**Decisions made here, for them to overrule:**
 - Skip windows are per candidate and step (`openai:transcribe`, `openai:classify`, `openai:speak`, `gemini:hear:<model>`, `gemini:speak`), not per provider. A voice that fails must not silence the transcriber, and the two Gemini hearing models each get their own window.
 - A model whose answer cannot be used (an unknown intent, a project that does not exist) is not skipped: that is the model's fault and the next answer may be fine. The chain falls back to the fixed phrases and then to Claude.
 - A provider that fails after its first audio ends the reply with the error. There is no replay on the other voice, because a second voice in the middle of a sentence is worse than a short reply. The failing candidate is skipped from the next reply on.
@@ -4369,7 +4369,7 @@ git commit -m "Bridge: hear, say and classify developer commands" -m "Co-Authore
 
 ### Task 11: Live: the classifier and the recorded takes (gated)
 
-The first real use of the adapters. It settles the first item of spec §10 (recognition of his own voice at wrist distance, after the gain change and the start-up trim), checks Review Focus 1 against the real transcriber, and shows how the Gemini fallback does today.
+The first real use of the adapters. It settles the first item of spec §10 (recognition of their own voice at wrist distance, after the gain change and the start-up trim), checks Review Focus 1 against the real transcriber, and shows how the Gemini fallback does today.
 
 **Files:**
 - Create: `bridge/takes/make-silence.mjs` and, by running it, `bridge/takes/silence.wav`. `bridge/takes/` is gitignored: neither file is ever committed.
@@ -4377,28 +4377,28 @@ The first real use of the adapters. It settles the first item of spec §10 (reco
 
 **Interfaces:**
 - Consumes: `walkie-dev classify` and `walkie-dev hear` (Task 10); the twelve `take-*.wav` files that `walkie-dev listen` saved in `bridge/takes/` during plan 1 (16 kHz mono PCM16).
-- Produces: numbers for Task 12: `correct N/20`, how many of the twelve takes were transcribed as he said them and which were not, what the noise clip came back as, and how Gemini did on one take.
+- Produces: numbers for Task 12: `correct N/20`, how many of the twelve takes were transcribed as they said them and which were not, what the noise clip came back as, and how Gemini did on one take.
 
-Each of the three gates below is asked separately, with the AskUserQuestion tool, and only a clear yes for that gate counts (Global Constraints). If he says no to one, skip its steps, say so in Task 12's spec text, and go on.
+Each of the three gates below is asked separately, with the AskUserQuestion tool, and only a clear yes for that gate counts (Global Constraints). If they say no to one, skip its steps, say so in Task 12's spec text, and go on.
 
 - [ ] **Step 1: Ask gate A: the classification set**
 
-What leaves the PC: the 20 fixed sentences of `bridge/test/fixtures/utterances.js` (text only; none is his recording), each sent once to OpenAI `gpt-6-luna`, with his `OPENAI_API_KEY`. It costs a fraction of a cent. Suggested question: 「把 20 句固定的测试句子（纯文字，不含你的录音）发给 OpenAI 的 gpt-6-luna 分类，可以吗？」
+What leaves the PC: the 20 fixed sentences of `bridge/test/fixtures/utterances.js` (text only; none is their recording), each sent once to OpenAI `gpt-6-luna`, with their `OPENAI_API_KEY`. It costs a fraction of a cent. Suggested question: 「把 20 句固定的测试句子（纯文字，不含你的录音）发给 OpenAI 的 gpt-6-luna 分类，可以吗？」
 
 - [ ] **Step 2: Run the classification set**
 
 Run: `node bridge/bin/walkie-dev.js classify --all`
 Expected: `[keys] OPENAI_API_KEY set, GEMINI_API_KEY set`, then 20 lines such as `ok   等一下，先停住。  ->  stop (openai)`, then `correct 20/20`. A wrong verdict prints `BAD` with what was expected, and the command exits with code 1.
 
-Stage 0 got 10 of 10 on the first ten sentences with the same model and effort, so 20 of 20 is the expectation. If one or two sentences are wrong, show him the `BAD` lines and stop there. Do not edit `bridge/src/intent/prompts.js` to fit a single sentence: a prompt change needs a test in `prompts.test.js` and a fresh run of this step, and it is his call.
+Stage 0 got 10 of 10 on the first ten sentences with the same model and effort, so 20 of 20 is the expectation. If one or two sentences are wrong, show them the `BAD` lines and stop there. Do not edit `bridge/src/intent/prompts.js` to fit a single sentence: a prompt change needs a test in `prompts.test.js` and a fresh run of this step, and it is their call.
 
 - [ ] **Step 3: Generate the noise clip**
 
-This checks Review Focus 1 on the real transcriber. A front key held with nothing said records room noise, and models are known to invent words for noise; digital silence would not show that. The clip is three seconds of faint noise (RMS near 87, which is what a quiet room gives) and it is not his voice.
+This checks Review Focus 1 on the real transcriber. A front key held with nothing said records room noise, and models are known to invent words for noise; digital silence would not show that. The clip is three seconds of faint noise (RMS near 87, which is what a quiet room gives) and it is not their voice.
 
 ```js
 // Writes bridge/takes/silence.wav: 3 s of faint room noise at 16 kHz, what a front key held with nothing said records
-// (a microphone never hears digital zero). It is not his voice, and bridge/takes/ is gitignored.
+// (a microphone never hears digital zero). It is not their voice, and bridge/takes/ is gitignored.
 import { writeFileSync } from 'node:fs';
 import { encodeWav } from '../src/audio/wav.js';
 
@@ -4416,11 +4416,11 @@ console.log(`wrote silence.wav: ${SECONDS} s, 16 kHz`);
 Write that to `bridge/takes/make-silence.mjs`, then run: `node bridge/takes/make-silence.mjs`
 Expected: `wrote silence.wav: 3 s, 16 kHz`.
 
-- [ ] **Step 4: Ask gate B: his recordings**
+- [ ] **Step 4: Ask gate B: their recordings**
 
 List the takes first: `Get-ChildItem bridge\takes\take-*.wav | Sort-Object Name | Select-Object Name, Length`. There are twelve (plan 1 saved them on 29 and 30 Sep); if there are not, say the real number in the question. A take is about 32 KB per second.
 
-What leaves the PC: those recordings of his voice, about `<total> s` in all, sent once each to OpenAI `gpt-transcribe`, and the resulting sentences to `gpt-6-luna`; plus the generated noise clip. `--provider openai` keeps them off Google. Cost: about 0.45 US cents per minute of audio, under one cent in all. Suggested question: 「把 bridge/takes 里你录的 12 段声音（共约 N 秒）各发给 OpenAI 转写一次，再加 1 段程序生成的噪声（不是你的声音）。只发给 OpenAI，不发给 Google。可以吗？」
+What leaves the PC: those recordings of their voice, about `<total> s` in all, sent once each to OpenAI `gpt-transcribe`, and the resulting sentences to `gpt-6-luna`; plus the generated noise clip. `--provider openai` keeps them off Google. Cost: about 0.45 US cents per minute of audio, under one cent in all. Suggested question: 「把 bridge/takes 里你录的 12 段声音（共约 N 秒）各发给 OpenAI 转写一次，再加 1 段程序生成的噪声（不是你的声音）。只发给 OpenAI，不发给 Google。可以吗？」
 
 - [ ] **Step 5: Hear the takes and the noise clip**
 
@@ -4428,22 +4428,22 @@ Run: `Get-ChildItem bridge\takes\take-*.wav | Sort-Object Name | ForEach-Object 
 Expected, for each take: the `[keys]` line, `<path>: 5.3 s`, `transcript: 「帮我跑一下 npm test，然后 commit。」 (openai, 1.6 s)`, `intent: to_claude (openai, 1.2 s)` and, for work, `to Claude: 「…」` (the sentences and times here are examples). A transcription slower than the limit (3 s plus 10% of the clip) prints the provider's failure instead, and the take comes out as `unclear: no provider could transcribe it`.
 
 Run: `node bridge/bin/walkie-dev.js hear bridge/takes/silence.wav --provider openai`
-Expected, the good outcome: `unclear: nothing was transcribed. The device would say 「没听清，再说一次」 and send nothing.` If the noise comes back as words (a phantom transcript, often a stock phrase), do not add a gate in this plan. One sample cannot say whether the right gate is an energy floor or a list of phrases; report the exact transcript to him, and record it in Task 12.
+Expected, the good outcome: `unclear: nothing was transcribed. The device would say 「没听清，再说一次」 and send nothing.` If the noise comes back as words (a phantom transcript, often a stock phrase), do not add a gate in this plan. One sample cannot say whether the right gate is an energy floor or a list of phrases; report the exact transcript to them, and record it in Task 12.
 
-- [ ] **Step 6: Show him the results and have him judge**
+- [ ] **Step 6: Show them the results and have them judge**
 
-Put the twelve results in one table in chat (take name, duration, transcript, intent) and ask, with the AskUserQuestion tool, two questions in one call. First: is every transcript what he said? Second: were the takes recorded holding the S3 at wrist distance, the way he will use it (all of them, some, or not sure)? He alone knows both: do not judge for him. Note which takes he says are wrong, by name. The takes span plan 1's gain experiments (29 and 30 Sep); the `listen-*.log` files next to them say which take was recorded at which gain. Do not guess a take's gain.
+Put the twelve results in one table in chat (take name, duration, transcript, intent) and ask, with the AskUserQuestion tool, two questions in one call. First: is every transcript what they said? Second: were the takes recorded holding the S3 at wrist distance, the way they will use it (all of them, some, or not sure)? They alone know both: do not judge for them. Note which takes they say are wrong, by name. The takes span plan 1's gain experiments (29 and 30 Sep); the `listen-*.log` files next to them say which take was recorded at which gain. Do not guess a take's gain.
 
 - [ ] **Step 7: Ask gate C: one take to Gemini**
 
-This is the only step in which his voice goes to Google. What leaves the PC: the shortest take (`Get-ChildItem bridge\takes\take-*.wav | Sort-Object Length | Select-Object -First 1`), sent once to Gemini `gemini-3.8-flash` and, if that fails, to `gemini-3.1-flash-lite`, with his `GEMINI_API_KEY`. Google's documentation says paid-tier content is not used for its product training (spec §3); whether his key is on the paid tier is his to say. Suggested question: 「把最短的那一段你的录音发给 Google 的 Gemini 听一次，看备用通道现在能不能用，可以吗？」
+This is the only step in which their voice goes to Google. What leaves the PC: the shortest take (`Get-ChildItem bridge\takes\take-*.wav | Sort-Object Length | Select-Object -First 1`), sent once to Gemini `gemini-3.8-flash` and, if that fails, to `gemini-3.1-flash-lite`, with their `GEMINI_API_KEY`. Google's documentation says paid-tier content is not used for its product training (spec §3); whether their key is on the paid tier is theirs to say. Suggested question: 「把最短的那一段你的录音发给 Google 的 Gemini 听一次，看备用通道现在能不能用，可以吗？」
 
 - [ ] **Step 8: Hear one take with Gemini**
 
 Run: `node bridge/bin/walkie-dev.js hear <the shortest take> --provider gemini`
 Expected: `transcript: 「…」 (gemini, 7.0 s)` and `intent: … (gemini, 0.0 s)`, where the intent comes from the same call. Each hearing model that fails first leaves one console line, `speech: gemini hear: HTTP 503 …` (a timeout reads `speech: gemini hear (gemini-3.8-flash): no answer within 8000 ms`). The line for a failed reply does not name the model, and neither does the `transcript:` line, so work out who answered: no failure line means `gemini-3.8-flash` heard it, one failure line means `gemini-3.1-flash-lite` did. If both fail, the take comes out as `unclear: no provider could transcribe it`: record that, because it is the honest state of the fallback today.
 
-Keep these for Task 12: `correct N/20`; N of 12 takes right, with the wrong ones by name and what came back for each; whether the takes were at wrist distance, in his words; the noise clip's result; Gemini's transcript, model and time. There is no commit in this task.
+Keep these for Task 12: `correct N/20`; N of 12 takes right, with the wrong ones by name and what came back for each; whether the takes were at wrist distance, in their words; the noise clip's result; Gemini's transcript, model and time. There is no commit in this task.
 
 ---
 
@@ -4458,13 +4458,13 @@ The last task: the voice through the loudness chain, first as a file and then on
 
 **Interfaces:**
 - Consumes: `walkie-dev say`, `ping` and `play` (Task 10 and plan 1); the numbers kept from Tasks 1 and 11.
-- Produces: the calibrated `makeupDb`, the S3 results and his verdict on the sound, and a spec that says what is now known.
+- Produces: the calibrated `makeupDb`, the S3 results and their verdict on the sound, and a spec that says what is now known.
 
-**Where the gain lives.** `bridge/config.json` holds `loudness.makeupDb` for him to edit. `DEFAULT_LOUDNESS` in `bridge/src/speech/loudness.js` holds the same number as the code's default, and `DEFAULT_CONFIG` copies it from there. No test compares the two values (`config.test.js` compares only the shape of the two files), so a change is made in both files or the code and the file disagree silently.
+**Where the gain lives.** `bridge/config.json` holds `loudness.makeupDb` for them to edit. `DEFAULT_LOUDNESS` in `bridge/src/speech/loudness.js` holds the same number as the code's default, and `DEFAULT_CONFIG` copies it from there. No test compares the two values (`config.test.js` compares only the shape of the two files), so a change is made in both files or the code and the file disagree silently.
 
 - [ ] **Step 1: Ask gate D: one spoken sentence, saved as a file**
 
-What leaves the PC: one fixed sentence (`好的，已经切到语音助手这个项目了。接下来要我做什么？`, about 25 characters, nothing of his), sent once to OpenAI `gpt-4o-mini-tts` with his `OPENAI_API_KEY`. The S3 is not touched: the audio is only saved. Cost: a fraction of a cent. Suggested question: 「把一句固定的话（不含你的信息）发给 OpenAI 合成一次语音，只存成文件，不接 S3，可以吗？」
+What leaves the PC: one fixed sentence (`好的，已经切到语音助手这个项目了。接下来要我做什么？`, about 25 characters, nothing of theirs), sent once to OpenAI `gpt-4o-mini-tts` with their `OPENAI_API_KEY`. The S3 is not touched: the audio is only saved. Cost: a fraction of a cent. Suggested question: 「把一句固定的话（不含你的信息）发给 OpenAI 合成一次语音，只存成文件，不接 S3，可以吗？」
 
 - [ ] **Step 2: Speak it and read the levels**
 
@@ -4476,7 +4476,7 @@ How to read the `level:` line:
 - `rms` is the number to judge. Variant 5 of the Stage 0 listening test had RMS 5802, and the offline chain on the Stage 0 `marin` sample gave 7561; the shipped gain (27.5 dB) gave 7526 on that sample. A different sentence has a different crest factor, so accept an RMS from 5800 to 8500.
 - `% of samples at the limit` counts samples at 32700 or more, above the limiter's ceiling, so it reads 0.0 by construction. It does not measure distortion: distortion is judged by ear in Step 6.
 
-If `rms` is outside 5800 to 8500, move `makeupDb` by `20 * log10(7000 / rms)` dB, rounded to 0.5, in `bridge/config.json` and in `DEFAULT_LOUDNESS` in `bridge/src/speech/loudness.js` (update the calibration comment on that line with the new numbers), and ask gate D again before repeating this step: the second run sends the sentence once more. The second run must land inside the band. If it does not, stop and report both runs to him; do not keep iterating.
+If `rms` is outside 5800 to 8500, move `makeupDb` by `20 * log10(7000 / rms)` dB, rounded to 0.5, in `bridge/config.json` and in `DEFAULT_LOUDNESS` in `bridge/src/speech/loudness.js` (update the calibration comment on that line with the new numbers), and ask gate D again before repeating this step: the second run sends the sentence once more. The second run must land inside the band. If it does not, stop and report both runs to them; do not keep iterating.
 
 - [ ] **Step 3: Ask gate E: the S3 (COM8), a test tone and two voices**
 
@@ -4489,7 +4489,7 @@ What runs: `ping 2`, `play tone 440 2`, `say … --provider openai` and `say …
 Run: `node bridge/bin/walkie-dev.js ping 2`
 Expected: two lines `pong: 12 ms round trip, S3 up 431.6 s, S3 saw 0 bad chunks and 0 gaps`, then `bridge saw 0 bad chunks and 0 gaps`.
 
-If there is no PONG within 3 s, the S3 may be booted into on-the-beat (app0). Do not retry and do not switch it yourself. Tell him, and ask separately for `node tools/boot.mjs app1`, which writes only otadata (0xE000); ask again, separately, before putting it back with `node tools/boot.mjs app0` at the end of this task.
+If there is no PONG within 3 s, the S3 may be booted into on-the-beat (app0). Do not retry and do not switch it yourself. Tell them, and ask separately for `node tools/boot.mjs app1`, which writes only otadata (0xE000); ask again, separately, before putting it back with `node tools/boot.mjs app0` at the end of this task.
 
 Run: `node bridge/bin/walkie-dev.js play tone 440 2`
 Expected: `played: 96000 of 96000 bytes in 2.05 s, 0 underruns, ring peak <n> bytes` (the time is a little over 2 s). This is the regression check for Task 5, which rebuilt `playAudio` on `playStream`: plan 1 printed the same line for the same command. Any underruns, or fewer than 96000 bytes, stop the task: report the line.
@@ -4502,16 +4502,16 @@ Expected: the `[keys]` line, `first audio from openai after 0.9 s`, `played: <by
 Run: `node bridge/bin/walkie-dev.js say "好的，已经切到语音助手这个项目了。接下来要我做什么？" --provider gemini`
 Expected: `first audio from gemini after 5.1 s` (Gemini sends one whole WAV, so nothing is heard before it is complete), then the same `played:` and `level:` lines. If Gemini's speech model fails, the console shows a line such as `speech: gemini speak: HTTP 503 …` and the command ends with an error that starts `no provider could speak:` and lists the failure: that is the honest state of the fallback voice today; record it and go on.
 
-- [ ] **Step 6: Ask him what he heard**
+- [ ] **Step 6: Ask them what they heard**
 
-Ask, with the AskUserQuestion tool, about the OpenAI voice at the loudness the chain produced: loud enough, and clean? Options: 「响度和音质都可以」, 「太小声」, 「太响，或者有破音」. One question about the Gemini voice is enough as well: usable, or not. He alone can judge the sound; do not guess from the numbers.
+Ask, with the AskUserQuestion tool, about the OpenAI voice at the loudness the chain produced: loud enough, and clean? Options: 「响度和音质都可以」, 「太小声」, 「太响，或者有破音」. One question about the Gemini voice is enough as well: usable, or not. They alone can judge the sound; do not guess from the numbers.
 
 - 「响度和音质都可以」: no change.
-- 「太小声」: raise `makeupDb` by 2 dB in both files. 「太响，或者有破音」: lower it by 3 dB in both files. Then ask gate E again and repeat Step 5's OpenAI run once. If the second run is still not right, stop and report both numbers and his words: from here the lever is the firmware's speaker magnification (plan 4), not this plan.
+- 「太小声」: raise `makeupDb` by 2 dB in both files. 「太响，或者有破音」: lower it by 3 dB in both files. Then ask gate E again and repeat Step 5's OpenAI run once. If the second run is still not right, stop and report both numbers and their words: from here the lever is the firmware's speaker magnification (plan 4), not this plan.
 
-If he wants to try stopping a reply from the keyboard, he runs this himself in his own terminal, because Ctrl+C has to be pressed by a person: `node bridge/bin/walkie-dev.js say "这是一段比较长的测试语音，用来检查中途按 Ctrl+C 能不能立刻停下来。我会一直说下去，所以请在听到声音以后马上按下去。" --provider openai`. Expected: the sound stops within about half a second of the key press and the console prints `stopped: <bytes> bytes, 0 underruns, ring peak <n> bytes`. It is a live check of the abort path (Tasks 5 and 9) through a real TTS stream; report what he says he saw and heard.
+If they want to try stopping a reply from the keyboard, they run this themselves in their own terminal, because Ctrl+C has to be pressed by a person: `node bridge/bin/walkie-dev.js say "这是一段比较长的测试语音，用来检查中途按 Ctrl+C 能不能立刻停下来。我会一直说下去，所以请在听到声音以后马上按下去。" --provider openai`. Expected: the sound stops within about half a second of the key press and the console prints `stopped: <bytes> bytes, 0 underruns, ring peak <n> bytes`. It is a live check of the abort path (Tasks 5 and 9) through a real TTS stream; report what they say they saw and heard.
 
-If you switched the S3 to walkie in Step 4, ask him whether to put it back (`node tools/boot.mjs app0`). Do not do it without a yes.
+If you switched the S3 to walkie in Step 4, ask them whether to put it back (`node tools/boot.mjs app0`). Do not do it without a yes.
 
 - [ ] **Step 7: Commit the calibration, if it moved**
 
@@ -4524,7 +4524,7 @@ git commit -m "Bridge: makeup gain recalibrated on live marin output" -m "Co-Aut
 
 - [ ] **Step 8: Record what was measured in the spec**
 
-Three edits to §6.5, which write down the decisions Tasks 4 and 9 made, and three to §10, which turn its first three open items into what was found. In the §10 texts, each `<…>` is a value kept from Tasks 1, 11 and 12: replace it with that value and leave nothing in angle brackets. A check he declined, or one that could not run, is written as `Not checked: <why>.` in place of its numbers, and the item then says what is still untested. If Task 1 found a model name that is out of date and he chose a replacement, change that name in §6.5's table too.
+Three edits to §6.5, which write down the decisions Tasks 4 and 9 made, and three to §10, which turn its first three open items into what was found. In the §10 texts, each `<…>` is a value kept from Tasks 1, 11 and 12: replace it with that value and leave nothing in angle brackets. A check they declined, or one that could not run, is written as `Not checked: <why>.` in place of its numbers, and the item then says what is still untested. If Task 1 found a model name that is out of date and they chose a replacement, change that name in §6.5's table too.
 
 In `docs/superpowers/specs/2026-09-29-walkie-design.md`, replace
 
@@ -4565,13 +4565,13 @@ The Gemini fallback returns one WAV, which goes through the same chain. A voice 
 In `docs/superpowers/specs/2026-09-29-walkie-design.md`, replace
 
 ```markdown
-- Recognition of his own voice through the S3 mic at wrist distance, after the gain change and the start-up trim. Stage 0 got one exact transcript at the default gain with the S3 held as he naturally held it; wrist distance and the lower gain are still untested.
+- Recognition of their own voice through the S3 mic at wrist distance, after the gain change and the start-up trim. Stage 0 got one exact transcript at the default gain with the S3 held as they naturally held it; wrist distance and the lower gain are still untested.
 ```
 
 with
 
 ```markdown
-- Recognition of his own voice through the S3 mic, after the gain change and the start-up trim. Checked on <date> (plan 2) on the twelve takes that `walkie-dev listen` saved on 29 and 30 Sep at several gain settings, each sent once to `gpt-transcribe` by `walkie-dev hear --provider openai`: <N> of 12 came back as he said them. <The wrong ones, each as "name: what came back", or "None was wrong.">. He said the takes were <all / partly / not> held at wrist distance. Three seconds of generated room noise came back as <the transcript, or "an empty transcript, which the chain turns into 「没听清」">.
+- Recognition of their own voice through the S3 mic, after the gain change and the start-up trim. Checked on <date> (plan 2) on the twelve takes that `walkie-dev listen` saved on 29 and 30 Sep at several gain settings, each sent once to `gpt-transcribe` by `walkie-dev hear --provider openai`: <N> of 12 came back as they said them. <The wrong ones, each as "name: what came back", or "None was wrong.">. They said the takes were <all / partly / not> held at wrist distance. Three seconds of generated room noise came back as <the transcript, or "an empty transcript, which the chain turns into 「没听清」">.
 ```
 
 In `docs/superpowers/specs/2026-09-29-walkie-design.md`, replace
@@ -4595,7 +4595,7 @@ In `docs/superpowers/specs/2026-09-29-walkie-design.md`, replace
 with
 
 ```markdown
-- Loudness chain calibration against variant 5 with `marin`. `makeupDb` is <27.5, or the new value> (`bridge/config.json`). The sentence 「好的，已经切到语音助手这个项目了。接下来要我做什么？」 spoken by `marin` came out at RMS <rms>, peak <peak> (variant 5: RMS 5802; the offline chain on the Stage 0 `marin` sample: 7561). Played on the S3 at magnification 2, he judged it: <his verdict in his words>. The Gemini voice: <his verdict, or the failure>.
+- Loudness chain calibration against variant 5 with `marin`. `makeupDb` is <27.5, or the new value> (`bridge/config.json`). The sentence 「好的，已经切到语音助手这个项目了。接下来要我做什么？」 spoken by `marin` came out at RMS <rms>, peak <peak> (variant 5: RMS 5802; the offline chain on the Stage 0 `marin` sample: 7561). Played on the S3 at magnification 2, they judged it: <their verdict in their words>. The Gemini voice: <their verdict, or the failure>.
 ```
 
 - [ ] **Step 9: Run the whole suite**
@@ -4610,6 +4610,6 @@ git add docs/superpowers/specs/2026-09-29-walkie-design.md
 git commit -m "Docs: spec records the plan 2 measurements and the speech chain's decisions" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
-- [ ] **Step 11: Report to him**
+- [ ] **Step 11: Report to them**
 
-Report in Chinese, as in every reply to him, and say plainly which checks ran and which did not. Give: `correct N/20`; N of 12 takes right, with the wrong ones by name and what came back; whether the noise clip produced words; Gemini's state (the probe lines and the recorded take); marin's RMS and peak, the final `makeupDb` and his verdict on the S3; and whether the S3 was left in walkie or put back to on-the-beat. Say what is still open in §10: the permission MCP over HTTP and the cache re-writes belong to plan 3. `bridge/takes/marin.wav`, `silence.wav` and `make-silence.mjs` stay in the gitignored folder. Then stop: plans 3 (the Claude session manager and the permission server) and 4 (the firmware screens, keys and `main` wiring) each start with their own plan.
+Report in Chinese, as in every reply to them, and say plainly which checks ran and which did not. Give: `correct N/20`; N of 12 takes right, with the wrong ones by name and what came back; whether the noise clip produced words; Gemini's state (the probe lines and the recorded take); marin's RMS and peak, the final `makeupDb` and their verdict on the S3; and whether the S3 was left in walkie or put back to on-the-beat. Say what is still open in §10: the permission MCP over HTTP and the cache re-writes belong to plan 3. `bridge/takes/marin.wav`, `silence.wav` and `make-silence.mjs` stay in the gitignored folder. Then stop: plans 3 (the Claude session manager and the permission server) and 4 (the firmware screens, keys and `main` wiring) each start with their own plan.
