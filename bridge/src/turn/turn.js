@@ -10,8 +10,8 @@
 // It says one thing about itself: 'heard', with the speech chain's result for each take that was heard ({status: 'ok', transcript,
 // intent, ...} or {status: 'unclear', reason}); a take that was cancelled is not heard.
 //
-// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when he starts to talk, and
-// one that comes in while he talks waits for him to finish: the mic would hear it.
+// Takes are heard one at a time, in the order they were made. A reply that is being spoken ends when they start to talk, and
+// one that comes in while they talk waits for them to finish: the mic would hear it.
 import { EventEmitter } from 'node:events';
 import { TakeCollector } from '../audio/takes.js';
 import { UI_STATE } from '../link/messages.js';
@@ -76,7 +76,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
   const workingText = () => (work.tool ? `${work.tool}${work.summary ? `: ${work.summary}` : ''}` : THINKING);
   const showWorking = () => show('working', UI_STATE.WORKING, { text: workingText(), elapsedMs: Math.max(0, now() - work.startedAt) });
   const restore = () => (work.busy ? showWorking() : showIdle());
-  // A screen that Claude's events ask for. While the words he may still cancel are on the S3 it keeps them: replacing
+  // A screen that Claude's events ask for. While the words they may still cancel are on the S3 it keeps them: replacing
   // CONFIRM would take the side key's cancel away (the S3 sends BUTTON_CANCEL only over CONFIRM). The latest one waits.
   function driven(fn) {
     if (current?.phase === 'confirm') held = fn;
@@ -89,7 +89,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
   }
   const showError = (text) => show('error', UI_STATE.ERROR, { text });
 
-  // A line for him to read, and the same line spoken; `screen`, when given, is read instead of it.
+  // A line for them to read, and the same line spoken; `screen`, when given, is read instead of it.
   function announce(text, screen = text) {
     show('reply', UI_STATE.REPLY, { text: screen });
     speak(text);
@@ -148,7 +148,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
     if (closed()) return;
     const wasOpen = collector.open;
     const pcm = collector.push(frame);
-    if (!wasOpen) cancelSpeech(); // he is talking: what is being said, or waits to be, ends
+    if (!wasOpen) cancelSpeech(); // they are talking: what is being said, or waits to be, ends
     watchTake();
     if (!pcm) return;
     releaseTalk();
@@ -236,7 +236,7 @@ export function createTurn({ link, speech, manager, approvals, ui, log = () => {
     });
   }
 
-  // ---- a spoken reason for a denial. The device sends the answer (APPROVAL_RES) when he lets go of the key, and the take
+  // ---- a spoken reason for a denial. The device sends the answer (APPROVAL_RES) when they let go of the key, and the take
   // ends a moment later or a moment sooner, so the two meet here in either order.
 
   async function reasonTake(pcm, id) {

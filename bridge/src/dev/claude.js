@@ -1,6 +1,6 @@
 // The session manager from a terminal, with no S3: claude runs the way the bridge will run it, the permission server and the
 // approvals queue are the real ones, and what the wrist would do is typed instead. One command per line on stdin:
-//   say <text>                         what he would say to Claude
+//   say <text>                         what they would say to Claude
 //   continue | compact | new | stop | status      the spoken commands of the same names
 //   switch <project>                   switch_project (needs --project: the default is one project, the current folder)
 //   yes | no [reason]                  answer the approval that is on the screen

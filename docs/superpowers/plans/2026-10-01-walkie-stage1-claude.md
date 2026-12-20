@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The bridge runs Claude Code for him. One `claude` process per project, kept alive between messages and started again with `--resume` when it has to be; what he says goes in as a message and what comes back is a spoken line (`<voice>`) and a screen text; a tool call that needs approval reaches a local permission endpoint and waits for his yes or no; stop, continue, compact, new session, switch project and status work. It runs against a stand-in `claude` and, in the one live task, the real one, through a developer command (`walkie-dev claude`); the firmware does not change and no S3 is needed.
+**Goal:** The bridge runs Claude Code for them. One `claude` process per project, kept alive between messages and started again with `--resume` when it has to be; what they say goes in as a message and what comes back is a spoken line (`<voice>`) and a screen text; a tool call that needs approval reaches a local permission endpoint and waits for their yes or no; stop, continue, compact, new session, switch project and status work. It runs against a stand-in `claude` and, in the one live task, the real one, through a developer command (`walkie-dev claude`); the firmware does not change and no S3 is needed.
 
 **Architecture:** `bridge/src/claude` holds one process (`process.js`: its arguments, its events, `send`, `kill`) and the session manager built on it (`manager.js`), with the small pieces they share: `stream.js` splits what `claude` prints into lines and turns the events into the few kinds the manager acts on, `voice.js` finds the spoken line of a reply, `status.js` and `errors.js` write the sentences for `status` and for a failed run. `bridge/src/perm` holds the permission side: `server.js` is a hand-written MCP endpoint over HTTP on 127.0.0.1 with a token made for each run, `approvals.js` is the queue of calls waiting for the wrist (one on the screen at a time, each denied on its own clock), `preview.js` is what the screen shows of a call. `bridge/src/config/state.js` keeps the active project and a session id per project. The manager tells the rest of walkie what happened through events (`working`, `reply`, `idle`, `notice`, `failure`, `project`) and knows nothing about the device; plan 4 wires them to the screen.
 
@@ -23,13 +23,13 @@
 
 Plan 4 is written once this plan has landed, so that it can use what this one measured.
 
-Task 10 is live: it runs the real `claude`, and it needs him. Run it on the main thread. Tasks 1 to 9 are pure code and tests, and each can go to a worker. Task 11 edits the spec and the README.
+Task 10 is live: it runs the real `claude`, and it needs them. Run it on the main thread. Tasks 1 to 9 are pure code and tests, and each can go to a worker. Task 11 edits the spec and the README.
 
 ## Global Constraints
 
-- **The real `claude` runs only in Task 10, and only with his fresh yes.** It uses his Claude login and his quota, loads his own settings and hooks, and can write files in the folder it is started in. Before each such step ask him with the AskUserQuestion tool and say exactly what will run, in which folder, what it may do there and what it costs. Only a clear yes in that answer counts: not 「继续」 in chat, and not a yes given for a different step. Tasks 1 to 9 never start the real `claude`: they run `bridge/test/claude/fake-claude.js`, a stand-in that takes the same arguments and prints the recorded events, and every test of the developer command passes it with `--command`. Nothing in Tasks 1 to 9 uses a key, the network or a serial port; the only socket is the permission server's, on 127.0.0.1 with a port the system picks.
+- **The real `claude` runs only in Task 10, and only with their fresh yes.** It uses their Claude login and their quota, loads their own settings and hooks, and can write files in the folder it is started in. Before each such step ask them with the AskUserQuestion tool and say exactly what will run, in which folder, what it may do there and what it costs. Only a clear yes in that answer counts: not 「继续」 in chat, and not a yes given for a different step. Tasks 1 to 9 never start the real `claude`: they run `bridge/test/claude/fake-claude.js`, a stand-in that takes the same arguments and prints the recorded events, and every test of the developer command passes it with `--command`. Nothing in Tasks 1 to 9 uses a key, the network or a serial port; the only socket is the permission server's, on 127.0.0.1 with a port the system picks.
 - **Inside the Claude desktop app's own shell, a nested `claude` inherits variables that point it at the app instead of at the login** (`CLAUDE*` and `ANTHROPIC*`), and fails with a 401. `walkie-dev claude --clean-env` starts it without them. The bridge itself will run from a normal terminal and does not need this.
-- **Nothing he says and nothing Claude answers reaches a log or the console's log lines.** Logs carry tool names, outcomes, ids, sizes and times, never texts or tool input (pinned in Tasks 6 and 8). The token of the permission server is made for each run, is never logged or printed, and the server listens on 127.0.0.1 only.
+- **Nothing they say and nothing Claude answers reaches a log or the console's log lines.** Logs carry tool names, outcomes, ids, sizes and times, never texts or tool input (pinned in Tasks 6 and 8). The token of the permission server is made for each run, is never logged or printed, and the server listens on 127.0.0.1 only.
 - The command line of each session is the one in spec 6.4: `claude -p --input-format stream-json --output-format stream-json --verbose --model <model> --strict-mcp-config --mcp-config '{"mcpServers":{"walkie":{"type":"http","url":"http://127.0.0.1:<port>/mcp","headers":{"Authorization":"Bearer <token>"}}}}' --permission-prompt-tool mcp__walkie__approve --append-system-prompt "<voice rules>" [--resume <session id>]`. The program and any arguments before these come from `claude.command` in `bridge/config.json` (default `["claude"]`). Arguments are passed as an array: nothing goes through a shell and nothing is quoted for one.
 - Measured with the real `claude` 2.1.285 on 1 Oct 2026. They are why the code has its shape; a newer `claude` that changes one shows up as a failing fixture or in Task 10:
   - The client drops a pending permission call at about 60 s and the model retries it once: `claude.approvalTimeoutSec` is 55.
@@ -51,11 +51,11 @@ Task 10 is live: it runs the real `claude`, and it needs him. Run it on the main
 
 What a person using this is most likely to meet, that the spec does not spell out. Each line names the tests that pin it (a test titled in a task below), and Task 10 checks the first two against the real `claude`.
 
-1. **An approval nobody answers** (he took the S3 off, or a call came in). The queue denies at 55 s, below the 60 s at which `claude` gives up on its own, with 「手腕上没人回应，先别做。」; a late, unknown or repeated answer changes nothing; a client that hangs up takes its request off the screen and the next one comes up. Pinned in Task 1 by `the claude defaults are the ones measured with the real claude on 1 Oct 2026`, in Task 5 by `with no answer it is denied after the timeout with the words of the spec, and the screen is told`, `the wait is 55 s unless told otherwise, and an answer stops the clock` and `an answer that is late, unknown or for a request that is not on the screen changes nothing`, and in Task 6 by `when the client hangs up before an answer, the signal given to decide aborts and nothing is answered or logged`.
-2. **He speaks again while Claude is still working.** `claude` merges the message into the running turn and answers once. A manager that expects one reply per message would announce `working` twice, wait for a reply that never comes, or speak two answers. Pinned in Task 3 by `a denied tool shows in the result, and the one reply answers both messages sent during the turn` and in Task 8 by `however many messages are sent during a turn, working is announced once and the one result is one reply` and `a message sent while a turn is running is part of that turn: one reply for both`.
-3. **Claude fails or goes away in the middle of a turn** (the login ran out, the model is unknown, the session is gone, the process was killed, the program or the folder is missing). He is told what to do at the PC, every run of `working` ends in an `idle`, nothing throws when nobody is listening, and the next message works. Pinned in Task 4 by `the three failures recorded from the real claude are told apart`, and in Task 8 by `a failed turn is a failure of the kind it was, with the sentence for the screen, then idle`, `an unexpected exit in the middle of a turn: he is told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again`, `a session that cannot be resumed at start: the id is forgotten, he is told, and a fresh process takes over`, `a program that cannot be started is a failure of kind missing, and a message after it tries again` and `with nobody listening, a failed turn, an unexpected exit and a program that is missing throw nothing`.
+1. **An approval nobody answers** (they took the S3 off, or a call came in). The queue denies at 55 s, below the 60 s at which `claude` gives up on its own, with 「手腕上没人回应，先别做。」; a late, unknown or repeated answer changes nothing; a client that hangs up takes its request off the screen and the next one comes up. Pinned in Task 1 by `the claude defaults are the ones measured with the real claude on 1 Oct 2026`, in Task 5 by `with no answer it is denied after the timeout with the words of the spec, and the screen is told`, `the wait is 55 s unless told otherwise, and an answer stops the clock` and `an answer that is late, unknown or for a request that is not on the screen changes nothing`, and in Task 6 by `when the client hangs up before an answer, the signal given to decide aborts and nothing is answered or logged`.
+2. **They speak again while Claude is still working.** `claude` merges the message into the running turn and answers once. A manager that expects one reply per message would announce `working` twice, wait for a reply that never comes, or speak two answers. Pinned in Task 3 by `a denied tool shows in the result, and the one reply answers both messages sent during the turn` and in Task 8 by `however many messages are sent during a turn, working is announced once and the one result is one reply` and `a message sent while a turn is running is part of that turn: one reply for both`.
+3. **Claude fails or goes away in the middle of a turn** (the login ran out, the model is unknown, the session is gone, the process was killed, the program or the folder is missing). They are told what to do at the PC, every run of `working` ends in an `idle`, nothing throws when nobody is listening, and the next message works. Pinned in Task 4 by `the three failures recorded from the real claude are told apart`, and in Task 8 by `a failed turn is a failure of the kind it was, with the sentence for the screen, then idle`, `an unexpected exit in the middle of a turn: they are told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again`, `a session that cannot be resumed at start: the id is forgotten, they are told, and a fresh process takes over`, `a program that cannot be started is a failure of kind missing, and a message after it tries again` and `with nobody listening, a failed turn, an unexpected exit and a program that is missing throw nothing`.
 4. **Anything else on this PC that can reach the permission port** (another program, a web page that makes the browser call 127.0.0.1). It needs the token, a Host that names this server and no Origin header, and it may only POST JSON to `/mcp`; a refusal never reaches the device, and a verdict that cannot be made is a deny. Pinned in Task 6 by `a request without the token, or with the wrong one, is refused before anything is read`, `a request that names another host is refused even with the right token, and localhost is a name for this one`, `a request with an Origin header, which only a browser sends, is refused`, `a body over the limit is refused with 413 and the next request still works` and `when decide throws, the answer is a denial that says so, and it is logged`.
-5. **Noise on `claude`'s output and a damaged state file.** A hook that prints text, a line cut in the middle, a character split between two chunks, a line of 3 MB from a big Write, a `state.json` edited into nonsense. Nothing throws; a stray line goes to the log cut to 200 characters, and a bad state file means a fresh start, not a bridge that will not start. Pinned in Task 3 by `the splitter gives whole lines whatever the chunks, and takes CRLF as a newline` and `a line longer than the limit is dropped and the lines after it still arrive`, in Task 7 by `a line that is not a JSON object is junk and never an event` and `a real process: a line of 3 MB arrives whole, and a line that is no event is told apart`, in Task 8 by `lines that are not events go to the log, cut to 200 characters, and nothing else` and `what he said and what Claude answered never reach the log`, and in Task 1 by `a damaged file is an empty state and a report that does not quote the file, and the next save repairs it`.
+5. **Noise on `claude`'s output and a damaged state file.** A hook that prints text, a line cut in the middle, a character split between two chunks, a line of 3 MB from a big Write, a `state.json` edited into nonsense. Nothing throws; a stray line goes to the log cut to 200 characters, and a bad state file means a fresh start, not a bridge that will not start. Pinned in Task 3 by `the splitter gives whole lines whatever the chunks, and takes CRLF as a newline` and `a line longer than the limit is dropped and the lines after it still arrive`, in Task 7 by `a line that is not a JSON object is junk and never an event` and `a real process: a line of 3 MB arrives whole, and a line that is no event is told apart`, in Task 8 by `lines that are not events go to the log, cut to 200 characters, and nothing else` and `what they said and what Claude answered never reach the log`, and in Task 1 by `a damaged file is an empty state and a report that does not quote the file, and the next save repairs it`.
 
 ## Files
 
@@ -71,7 +71,7 @@ bridge/src/claude/errors.js                 a failed run as a kind and a sentenc
 bridge/src/claude/process.js                one claude process: arguments, events, send, end
 bridge/src/claude/manager.js                the session manager
 bridge/src/perm/preview.js                  what the APPROVAL screen shows of a tool call
-bridge/src/perm/approvals.js                the queue of calls waiting for his yes or no
+bridge/src/perm/approvals.js                the queue of calls waiting for their yes or no
 bridge/src/perm/server.js                   the permission endpoint: MCP over HTTP on 127.0.0.1
 bridge/src/dev/claude.js                    walkie-dev claude: the manager from a terminal
 bridge/src/dev/args.js, bin/walkie-dev.js   + claude, --cwd, --project, --command and --clean-env
@@ -426,7 +426,7 @@ with
         throw new Error(`config: ${path} must be ${{ number: 'a number', boolean: 'true or false' }[typeof base] ?? 'a non-empty string'}`);
 ```
 
-And the same section in the file he edits. `config.test.js` compares the shape of the two:
+And the same section in the file they edit. `config.test.js` compares the shape of the two:
 
 In `bridge/config.json`, replace
 
@@ -555,7 +555,7 @@ What Claude is told about speaking, and how its reply becomes the one or two sen
 **Interfaces:**
 - Consumes: nothing. Plain JS with no imports.
 - Produces:
-  - `VOICE_RULES`: the text appended to Claude's system prompt (`--append-system-prompt`, Task 7). It asks for one `<voice>…</voice>` line of one or two short spoken sentences at the end of every final reply, in the language he speaks, with no code, markdown, paths, URLs or tool names. Tried live on 1 Oct 2026 (claude 2.1.285, Opus 5.5): a Chinese question got a Chinese line, an English one an English line, and the line closed every final reply.
+  - `VOICE_RULES`: the text appended to Claude's system prompt (`--append-system-prompt`, Task 7). It asks for one `<voice>…</voice>` line of one or two short spoken sentences at the end of every final reply, in the language they speak, with no code, markdown, paths, URLs or tool names. Tried live on 1 Oct 2026 (claude 2.1.285, Opus 5.5): a Chinese question got a Chinese line, an English one an English line, and the line closed every final reply.
   - `MAX_VOICE_CHARS` (160) and `FALLBACK_CHARS` (60).
   - `stripMarkdown(text): string`: markdown as plain text for the ear: fenced code dropped whole, links and images reduced to their text, URLs dropped, markers of headings, bullets, quotes, bold, italic and strike-through removed, `snake_case` words left alone.
   - `extractVoice(reply): {voice, screen, tagged}`. `voice` is what to say aloud and `screen` is the reply without the voice block. The last `<voice>` block of the reply is the one spoken, found in any case and across line breaks, and a block cut off before its closing tag still counts. Markdown inside it is removed, and a line longer than 160 characters is cut at a sentence end in its back half, or on the spot at 160. With no usable block (none, or an empty one), the first sentence of the screen text is spoken, markdown stripped and at most 60 characters (spec §6.4), and `tagged` is `false`; a reply that is only a code block has nothing to say. The input is whatever `claude` sent: a non-string gives an empty voice.
@@ -1303,7 +1303,7 @@ Two sets of sentences the manager needs and that have nothing to do with process
 - Produces:
   - `MAX_SUMMARY` (40) and `toolSummary(name, input, max = MAX_SUMMARY): string`: what a tool call is working on, in at most `max` characters, cut by characters and marked with `…`. A file tool shows the file's name, however the path is written; Bash shows the description it came with (that says more than the command does), else the first line of the command; the search tools show what they search for, the web tools the host of a URL or the query; a tool it does not know shows the first thing in its input that says something; `''` when nothing does. `input` comes from a model, so any shape at all is possible and none throws.
   - `spokenElapsed(ms): string`: a length of time as it is read aloud: `45秒`, `3分钟`, `2分15秒`, `1小时`, `1小时5分钟`; anything that is not a positive number gives `0秒`.
-  - `statusText({project, running, busy, tool, summary, elapsedMs, turns, resumable}): string`: the sentence for the `status` intent, in the language he speaks to the device. No process: it says so and whether the last conversation will be picked up again. A process with nothing to do says it waits, and after work says how many turns and how long the last one took. A turn under way says what the last tool is doing, how long it has gone on and which turn it is.
+  - `statusText({project, running, busy, tool, summary, elapsedMs, turns, resumable}): string`: the sentence for the `status` intent, in the language they speak to the device. No process: it says so and whether the last conversation will be picked up again. A process with nothing to do says it waits, and after work says how many turns and how long the last one took. A turn under way says what the last tool is doing, how long it has gone on and which turn it is.
   - `MESSAGES`: the screen sentence of each kind of failure, `login`, `model`, `no-session`, `rate`, `overloaded` and `missing`.
   - `classifyFailure({code, status, text, errors, stderr, exitCode}): {kind, message}`. `kind` is one of `login`, `model`, `no-session`, `rate`, `overloaded`, `missing` and `other`, found from whichever of the fields says what happened: `code` is the `error` field of the assistant message `claude` printed for the failure (or the code of a spawn error such as `ENOENT`), `status` the result's `api_error_status`, `text` the result's text, `errors` its errors list, `stderr` the tail of what the process wrote to it, `exitCode` how it ended. Three were recorded from the real `claude` on 1 Oct 2026 (a login that ran out, a model it does not know, a session that is not there); the others are matched by the same fields and by the words `claude` uses, and anything else shows the first line of what `claude` said, cut to fit the screen, or the exit code. A login problem wins over a rate limit when both are mentioned. Every field comes from a process or the network, so a field of the wrong type is ignored, never a throw.
 
@@ -1565,7 +1565,7 @@ export function spokenElapsed(ms) {
   return `${s}秒`;
 }
 
-// The sentence for the `status` intent, in the language he speaks to the device (like the other fixed phrases).
+// The sentence for the `status` intent, in the language they speak to the device (like the other fixed phrases).
 //   project    the active project's name
 //   running    a claude process is alive
 //   busy       a turn is under way
@@ -1658,7 +1658,7 @@ git commit -m "Bridge: the status sentence, tool summaries and the kinds of fail
 
 ### Task 5: The approvals queue
 
-What stands between a tool call that needs his say-so and the wrist. `preview.js` turns a call into a few lines of plain text the screen can show, `approvals.js` is the queue: one request on the screen at a time, in the order they came, each with its own clock, answered by the device's keys or denied when nobody answers. Neither knows about HTTP or about `claude`: Task 6 puts the permission server in front of the queue, plan 4 puts the screen and the keys behind it.
+What stands between a tool call that needs their say-so and the wrist. `preview.js` turns a call into a few lines of plain text the screen can show, `approvals.js` is the queue: one request on the screen at a time, in the order they came, each with its own clock, answered by the device's keys or denied when nobody answers. Neither knows about HTTP or about `claude`: Task 6 puts the permission server in front of the queue, plan 4 puts the screen and the keys behind it.
 
 **Files:**
 - Create: `bridge/src/perm/preview.js`, `bridge/src/perm/approvals.js`
@@ -1671,7 +1671,7 @@ What stands between a tool call that needs his say-so and the wrist. `preview.js
   - `DENY_TIMEOUT` (`手腕上没人回应，先别做。`, the words of spec §6.4), `DENY_DEFAULT` (`用户在手腕上拒绝了这个操作，不要重试。`), `DENY_ABORTED`, `DENY_SHUTDOWN` and `denyWithReason(reason)`: the messages of a denial. What Claude reads, so each says who said no and that the call should not be tried again.
   - `createApprovals({timeoutMs = 55_000}): {request, answer, denyAll, current, pending, on}`:
     - `request({tool, input, toolUseId, signal}): Promise<{behavior: 'allow'} | {behavior: 'deny', message}>`; it never rejects. It joins the queue; the first one is shown at once, the others when the ones before them are over. `signal` aborts when the client that asked has gone away: the request leaves the queue with a `clear` of outcome `aborted` (when it was only waiting the screen is not touched, when it was the one on the screen the next one comes up), and one whose client is already gone is denied without ever being shown. Each request has its own clock from the moment it arrived: after `timeoutMs` it is denied with `DENY_TIMEOUT`. That is 55 s in the bridge and must stay below the 60 s at which `claude` drops a pending call (Global Constraints).
-    - `answer(id, {allow = false, reason = ''}): boolean`: the device's answer. Only the request on the screen can be answered; `false` means the answer is for one that is already over (late, unknown or repeated) and nothing changes. A denial with a reason he spoke carries it, otherwise `DENY_DEFAULT`.
+    - `answer(id, {allow = false, reason = ''}): boolean`: the device's answer. Only the request on the screen can be answered; `false` means the answer is for one that is already over (late, unknown or repeated) and nothing changes. A denial with a reason they spoke carries it, otherwise `DENY_DEFAULT`.
     - `denyAll(message = DENY_SHUTDOWN)`: everything that is waiting is denied, the one on the screen last, so that no request shows in between.
     - `current(): {id, tool, preview, toolUseId} | null` and `pending(): number`.
     - `on('show', ({id, tool, preview, toolUseId}))`: this request is now the one on the screen. `on('clear', ({id, outcome}))`: it is finished, with `outcome` `allowed`, `denied`, `timeout` or `aborted`. The ids count up from 1, wrap round at 65535 (they travel to the device in 16 bits) and skip one that is still waiting. A tool name or an id that is not text is shown as text or as no id.
@@ -1826,7 +1826,7 @@ test('the first request is shown at once, with its tool, preview and tool use id
   assert.equal(approvals.pending(), 0);
 });
 
-test('a denial says who refused and not to try again, and carries the reason he spoke, if he did', async (t) => {
+test('a denial says who refused and not to try again, and carries the reason they spoke, if they did', async (t) => {
   const { approvals } = setup(t);
   const plain = ask(approvals);
   approvals.answer(1, { allow: false });
@@ -2147,7 +2147,7 @@ export function previewOf(tool, input, max = MAX_PREVIEW) {
 Create `bridge/src/perm/approvals.js`:
 
 ```js
-// The queue of tool calls waiting for his yes or no (spec 6.4). One is shown on the device at a time, in the order they came;
+// The queue of tool calls waiting for their yes or no (spec 6.4). One is shown on the device at a time, in the order they came;
 // each is denied on its own if nobody answers in time. The permission server asks, the device's keys answer, and the
 // device layer listens to 'show' and 'clear' to know what to put on the APPROVAL screen.
 //
@@ -2211,7 +2211,7 @@ export function createApprovals({ timeoutMs = 55_000 } = {}) {
     });
   }
 
-  // The answer from the device: `allow`, or a denial with the reason he spoke, if he did. Only the request on the screen can
+  // The answer from the device: `allow`, or a denial with the reason they spoke, if they did. Only the request on the screen can
   // be answered; false means this answer is for one that is already over.
   function answer(id, { allow = false, reason = '' } = {}) {
     const req = queue[0];
@@ -2246,14 +2246,14 @@ Expected: PASS, 12 tests in `preview.test.js` and 17 in `approvals.test.js`.
 
 ```bash
 git add bridge/src/perm/preview.js bridge/src/perm/approvals.js bridge/test/perm/preview.test.js bridge/test/perm/approvals.test.js
-git commit -m "Bridge: the queue of tool calls waiting for his yes or no, and what the screen shows of one" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+git commit -m "Bridge: the queue of tool calls waiting for their yes or no, and what the screen shows of one" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
 
 ### Task 6: The permission server
 
-`claude` is started with `--permission-prompt-tool mcp__walkie__approve`. Whenever one of his permission rules does not settle a tool call, it calls that MCP tool and does what the answer says. This task is the other end of that call: a small MCP server over HTTP on 127.0.0.1 that offers the one tool, hands every request to a `decide` function (Task 5's queue, in the bridge) and answers with its verdict.
+`claude` is started with `--permission-prompt-tool mcp__walkie__approve`. Whenever one of their permission rules does not settle a tool call, it calls that MCP tool and does what the answer says. This task is the other end of that call: a small MCP server over HTTP on 127.0.0.1 that offers the one tool, hands every request to a `decide` function (Task 5's queue, in the bridge) and answers with its verdict.
 
 It is written by hand rather than with the MCP SDK (departure 2 in the header). The recording of 1 Oct 2026 shows what the real client sends, in this order: `server/discover` (it takes the -32601 and goes on), `initialize`, `notifications/initialized` (answered 202), a GET (405 is fine), `tools/list`, and then `tools/call`. Plain JSON answers are enough, no event stream.
 
@@ -3812,11 +3812,11 @@ The heart of the plan, spec §6.4. One `claude` process at a time, for the activ
     - `reply {project, kind, voice, screen, text, tagged, turns, ms, costUsd}`: what `claude` answered; `kind` is `'reply'` or `'compact'` (a manual `/compact` is answered with how much shorter the context got, not with an empty reply); `voice` and `screen` come from Task 2's `extractVoice`, and `turns` counts per project since the bridge started.
     - `idle {project}`: the turn is over, however it ended. Every run of `working` ends in exactly one `idle`: after a reply, a failure, a stop, a switch away, or an unexpected exit.
     - `notice {kind, text}`: news that is not a failure (`claude` exited unexpectedly, the permission server did not connect, the session it was asked to resume is gone and a new one was started).
-    - `failure {kind, message}`: something he has to do at the PC or try again later: the kinds of Task 4's `classifyFailure`, plus `cwd` (the project's folder is missing). The event is called `failure` and not `error`, because an `EventEmitter` throws when it emits `error` and nobody listens.
+    - `failure {kind, message}`: something they have to do at the PC or try again later: the kinds of Task 4's `classifyFailure`, plus `cwd` (the project's folder is missing). The event is called `failure` and not `error`, because an `EventEmitter` throws when it emits `error` and nobody listens.
     - `project {name}`: the active project changed.
   - `handle({intent, project, text})`, with the answer shape of plan 2's intent validator: `to_claude` sends `text` (nothing for an empty one), `continue` sends 「继续」, `compact` sends `/compact`, `stop` ends the process tree in the middle of a turn and keeps the session id (nothing to stop says so and leaves the process alone), `new_session` ends the process, forgets the session id and counts turns from zero, `switch_project` ends the process, makes the project active and, with `prewarm`, starts its process (an unknown project and the active one change nothing), `status` answers from what the manager has seen (Task 4's `statusText`). It resolves `{speak}` with the sentence to say, or `{}`; `stop`, `new_session` and `switch_project` answer only when the old process is gone.
-  - Sessions: the session id is stored when `claude` says it (`system/init`, at the start of every turn); a process started later resumes it. A session that cannot be resumed (the answer is believed only for a process that was asked to resume something) is forgotten, he is told, and a fresh process takes over with only the messages that were not answered yet. A process that dies in the middle of a turn: he is told, the run of `working` ends, the next message starts a process that resumes, and the lost message is not sent again. After `idleMinutes` with nothing to do the input is closed, not the process killed (it exits with 0, and that exit is no news); a busy process is never closed for being idle, and the timer does not keep the bridge alive. A process that has silently gone is replaced once; if that one is gone too, it is a failure.
-  - Logging: lines that are not events go to the log cut to 200 characters. Nothing he said and nothing `claude` answered reaches the log. A listener that throws does not break the session. After `close()` nothing is said and no timer is left behind.
+  - Sessions: the session id is stored when `claude` says it (`system/init`, at the start of every turn); a process started later resumes it. A session that cannot be resumed (the answer is believed only for a process that was asked to resume something) is forgotten, they are told, and a fresh process takes over with only the messages that were not answered yet. A process that dies in the middle of a turn: they are told, the run of `working` ends, the next message starts a process that resumes, and the lost message is not sent again. After `idleMinutes` with nothing to do the input is closed, not the process killed (it exits with 0, and that exit is no news); a busy process is never closed for being idle, and the timer does not keep the bridge alive. A process that has silently gone is replaced once; if that one is gone too, it is a failure.
+  - Logging: lines that are not events go to the log cut to 200 characters. Nothing they said and nothing `claude` answered reaches the log. A listener that throws does not break the session. After `close()` nothing is said and no timer is left behind.
   - Test helper `bridge/test/claude/fake-proc.js`: `createProcs()`, a stand-in for `spawnClaude` that lets a test feed events and exits by hand, and `ev` and `SESSION`, builders of the events of the recordings.
 
 - [ ] **Step 1: Write the helper and the failing tests**
@@ -4178,7 +4178,7 @@ test('new_session ends the process, forgets the session, counts turns from zero 
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: false, tool: null, summary: '', elapsedMs: null, turns: 0, resumable: false }));
 });
 
-test('new_session without prewarm starts nothing until he speaks', async (t) => {
+test('new_session without prewarm starts nothing until they speak', async (t) => {
   const { procs, speak } = setup(t, { config: { prewarm: false } });
   assert.equal(await speak('new_session'), SAY.newSession);
   assert.equal(procs.procs.length, 0);
@@ -4248,7 +4248,7 @@ test('the process stays usable after a failed turn, and the turn count does not 
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: false, tool: null, summary: '', elapsedMs: 1500, turns: 1, resumable: true }));
 });
 
-test('a session that cannot be resumed at start: the id is forgotten, he is told, and a fresh process takes over', (t) => {
+test('a session that cannot be resumed at start: the id is forgotten, they are told, and a fresh process takes over', (t) => {
   const store = createStateStore({ file: null });
   store.setSession('alpha', SESSION);
   const { manager, procs, seen } = setup(t, { store });
@@ -4310,7 +4310,7 @@ test('with nobody listening, a failed turn, an unexpected exit and a program tha
   await assert.doesNotReject(lost.handle({ intent: 'to_claude', text: 'hi' }), 'a program that is missing');
 });
 
-test('an unexpected exit in the middle of a turn: he is told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again', async (t) => {
+test('an unexpected exit in the middle of a turn: they are told, the run of working ends, and the next message starts a process that resumes; the lost message is not sent again', async (t) => {
   const { manager, procs, seen, say } = setup(t);
   manager.start();
   await say('做一件事');
@@ -4508,7 +4508,7 @@ test('lines that are not events go to the log, cut to 200 characters, and nothin
   assert.deepEqual(seen, []);
 });
 
-test('what he said and what Claude answered never reach the log', async (t) => {
+test('what they said and what Claude answered never reach the log', async (t) => {
   const { manager, procs, logs, say } = setup(t);
   manager.start();
   await say('密码是 hunter2');
@@ -4527,7 +4527,7 @@ test('intents with nothing to do: an empty message, an unknown intent, a missing
 
 // ---- the cases the first version of these tests did not pin, found by changing the code and watching what still passed
 
-test('the words he hears and reads', () => {
+test('the words they hear and read', () => {
   assert.deepEqual(
     [SAY.stopped, SAY.nothingToStop, SAY.newSession, SAY.noProject, SAY.sameProject('alpha'), SAY.switched('beta')],
     ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在alpha了。', '切到beta了。'],
@@ -4576,7 +4576,7 @@ test('a second turn is its own: thinking until a tool is used, timed from when i
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: true, tool: null, summary: '', elapsedMs: 3_000, turns: 2, resumable: true }));
 });
 
-test('turns are counted for each project, and the count of one is there when he comes back to it', async (t) => {
+test('turns are counted for each project, and the count of one is there when they come back to it', async (t) => {
   const { manager, procs, say, speak } = setup(t);
   manager.start();
   await say('一');
@@ -4717,7 +4717,7 @@ test('the process that takes over for a session that could not be resumed is tim
   assert.equal(procs.last().inputClosed, true);
 });
 
-test('a session that cannot be resumed, when the process for a new one cannot be started either: he is told, and the run of working ends', async (t) => {
+test('a session that cannot be resumed, when the process for a new one cannot be started either: they are told, and the run of working ends', async (t) => {
   const store = createStateStore({ file: null });
   store.setSession('alpha', SESSION);
   let starts = 0;
@@ -4809,7 +4809,7 @@ test('a start that throws because the program is not there is a failure of kind 
   assert.deepEqual(seen, [['failure', { kind: 'missing', message: MESSAGES.missing }]]);
 });
 
-test('switch_project without prewarm starts nothing until he speaks, and then starts that project\'s process', async (t) => {
+test('switch_project without prewarm starts nothing until they speak, and then starts that project\'s process', async (t) => {
   const { manager, procs, say, speak } = setup(t, { config: { prewarm: false } });
   assert.equal(await speak('switch_project', { project: 'beta' }), SAY.switched('beta'));
   assert.equal(procs.procs.length, 0);
@@ -4959,7 +4959,7 @@ test('with prewarm the process is started before the first message, and the mess
   assert.equal(starts().length, 1);
 });
 
-test('a Write is asked about on the wrist, and happens only if he allows it', async (t) => {
+test('a Write is asked about on the wrist, and happens only if they allow it', async (t) => {
   const { approvals, shown, of, project, say, idles } = await world(t);
   await say('!write out.txt');
   await until(() => shown.length === 1, 'the approval request');
@@ -4972,7 +4972,7 @@ test('a Write is asked about on the wrist, and happens only if he allows it', as
   assert.ok(of('working').some((w) => w.tool === 'Write'));
 });
 
-test('a Write he refuses does not happen, and Claude is told', async (t) => {
+test('a Write they refuse does not happen, and Claude is told', async (t) => {
   const { approvals, shown, of, project, say, idles } = await world(t);
   await say('!write out.txt');
   await until(() => shown.length === 1, 'the approval request');
@@ -5035,7 +5035,7 @@ test('a model claude does not know is a failure of kind model', async (t) => {
   assert.deepEqual(of('failure'), [{ kind: 'model', message: MESSAGES.model }]);
 });
 
-test('a process that dies in the middle of a turn: he is told once, and the next message resumes', async (t) => {
+test('a process that dies in the middle of a turn: they are told once, and the next message resumes', async (t) => {
   const { of, names, starts, store, say, idles } = await world(t);
   await say('你好');
   await until(idles(1), 'the first answer');
@@ -5076,7 +5076,7 @@ test('after the idle time the input is closed, the exit is no news, and the next
   assert.ok(store.sessionId('proj'));
 });
 
-test('a session that is no longer there: he is told, and the message is answered in a new one', async (t) => {
+test('a session that is no longer there: they are told, and the message is answered in a new one', async (t) => {
   const store = createStateStore({ file: null });
   store.setSession('proj', SESSION);
   const { of, say, idles } = await world(t, { store });
@@ -5117,7 +5117,7 @@ Create `bridge/src/claude/manager.js`:
 //   reply   {project, kind, voice, screen, text, tagged, turns, ms, costUsd}   what Claude answered; kind 'reply' or 'compact'
 //   idle    {project}                                the turn is over however it ended: every run of `working` ends in one
 //   notice  {kind, text}                             news that is not a failure
-//   failure {kind, message}                          something he has to do at the PC, or try again later
+//   failure {kind, message}                          something they have to do at the PC, or try again later
 //   project {name}                                   the active project changed
 // The failure event is not called "error": an EventEmitter throws when it emits 'error' and nobody listens.
 import { EventEmitter } from 'node:events';
@@ -5338,7 +5338,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
     if (wasBusy) emit('idle', { project: session.project });
   }
 
-  // ---- what he says
+  // ---- what they say
 
   function say(text) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -5410,7 +5410,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
       store.setProject(active);
       if (config.prewarm && !current) spawn(active);
     },
-    // What to do about one thing he said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?}.
+    // What to do about one thing they said: {intent, project, text}, as validateAnswer gives it. Resolves {speak?}.
     async handle({ intent, project, text }) {
       if (closed) return {};
       switch (intent) {
@@ -5465,7 +5465,7 @@ git commit -m "Bridge: the Claude session manager: one process per project, resu
 
 ### Task 9: The developer command `walkie-dev claude`
 
-The session manager with nothing else around it: no S3, no speech, no intent classifier. `walkie-dev claude` starts the manager with the real permission server and the real approvals queue, reads what he would have said or pressed from stdin, one command per line, and prints what the wrist would show. It is how Task 10 puts the real `claude` through the manager, and how anyone can see a session from a terminal before plan 4 joins the pieces. With `--command` it runs the stand-in of Task 7 instead, which is how its own tests run.
+The session manager with nothing else around it: no S3, no speech, no intent classifier. `walkie-dev claude` starts the manager with the real permission server and the real approvals queue, reads what they would have said or pressed from stdin, one command per line, and prints what the wrist would show. It is how Task 10 puts the real `claude` through the manager, and how anyone can see a session from a terminal before plan 4 joins the pieces. With `--command` it runs the stand-in of Task 7 instead, which is how its own tests run.
 
 **Files:**
 - Create: `bridge/src/dev/claude.js`
@@ -6163,7 +6163,7 @@ test('claude: quit with an approval still on the screen denies it, and nothing i
   const result = run('say !write note.txt\nwait approval 20\nquit\n');
   assert.equal(result.status, 0, result.err);
   assert.match(result.out, /\[approval\] #(\d+) Write[\s\S]*\[approval\] #\1 denied\n/);
-  assert.ok(!existsSync(path.join(project, 'note.txt')), 'the Write that was waiting for his answer did not happen');
+  assert.ok(!existsSync(path.join(project, 'note.txt')), 'the Write that was waiting for their answer did not happen');
 });
 
 test('claude ends by itself: it does not call process.exit() after closing its server and killing claude', (t) => {
@@ -6210,7 +6210,7 @@ Create `bridge/src/dev/claude.js`:
 ```js
 // The session manager from a terminal, with no S3: claude runs the way the bridge will run it, the permission server and the
 // approvals queue are the real ones, and what the wrist would do is typed instead. One command per line on stdin:
-//   say <text>                         what he would say to Claude
+//   say <text>                         what they would say to Claude
 //   continue | compact | new | stop | status      the spoken commands of the same names
 //   switch <project>                   switch_project (needs --project: the default is one project, the current folder)
 //   yes | no [reason]                  answer the approval that is on the screen
@@ -6539,16 +6539,16 @@ The first time the session manager, the permission server and the approvals queu
 - Consumes: `walkie-dev claude` (Task 9) and the real `claude` 2.1.285 or newer, logged in.
 - Produces: numbers and observations for Task 11: the cost and time of the turns, whether a message sent in the middle of a turn was merged, what each of three approvals did, whether `--resume` kept the session, what `/compact` said, and the two total times of the prewarm comparison.
 
-Each of the two gates below is asked separately, with the AskUserQuestion tool, and only a clear yes for that gate counts (Global Constraints). If he says no to one, skip its steps, say so in Task 11's spec text, and go on.
+Each of the two gates below is asked separately, with the AskUserQuestion tool, and only a clear yes for that gate counts (Global Constraints). If they say no to one, skip its steps, say so in Task 11's spec text, and go on.
 
-How the runs work: the commands go to `walkie-dev claude` on stdin, one per line (`say`, `wait idle`, `yes`, `quit`, …; the header of `bridge/src/dev/claude.js` lists them), and it prints what the device would show: `[working]`, `[reply]` with the voice line and the screen text, `[idle]`, `[approval]`, `[says]`, and `[log]` lines with times. The permission server and the queue are the real ones. `--clean-env` is needed inside the Claude desktop app's shell, so it is always given. Each run starts a `claude` that loads his own settings and hooks. The manager starts it (`prewarm`) before the first line of the script is read, so the first message waits for what is left of the boot, the SessionStart hooks: 14 to 23 s on 1 Oct. The blocks of expected output below leave out the `[log]` lines about turns, permissions and starting a process unless they matter, and the words and times in them are examples.
+How the runs work: the commands go to `walkie-dev claude` on stdin, one per line (`say`, `wait idle`, `yes`, `quit`, …; the header of `bridge/src/dev/claude.js` lists them), and it prints what the device would show: `[working]`, `[reply]` with the voice line and the screen text, `[idle]`, `[approval]`, `[says]`, and `[log]` lines with times. The permission server and the queue are the real ones. `--clean-env` is needed inside the Claude desktop app's shell, so it is always given. Each run starts a `claude` that loads their own settings and hooks. The manager starts it (`prewarm`) before the first line of the script is read, so the first message waits for what is left of the boot, the SessionStart hooks: 14 to 23 s on 1 Oct. The blocks of expected output below leave out the `[log]` lines about turns, permissions and starting a process unless they matter, and the words and times in them are examples.
 
 - [ ] **Step 1: Make the scratch folder and ask gate F: talking, with no tools**
 
 Run: `New-Item -ItemType Directory -Force "$env:TEMP\walkie-live" | Out-Null; Get-ChildItem "$env:TEMP\walkie-live" | Measure-Object | Select-Object -ExpandProperty Count`
 Expected: `0`. If the folder already holds something, use another name in every step below and say so.
 
-What runs: `claude` (Opus 5.5, from `bridge/config.json`) under his Claude login, in `$env:TEMP\walkie-live`, started from `node bridge/bin/walkie-dev.js claude --cwd … --clean-env`. What leaves the PC: a few short sentences of Chinese about counting and about itself (no file, no project, nothing of his), plus what Claude Code always sends at the start of a session: his global context and hook output. It uses no tool, so nothing is written. Cost: about 0.3 US dollars for the first turn, when the prompt cache is cold, and a few cents for each later one; Runs A, C and D together are about six turns, under 1 dollar of plan quota. Suggested question: 「在一个空的临时文件夹里启动真的 Claude（Opus 5.5，用你的登录），让它回答几句简单的话、数数、压缩一次对话；不会用任何工具，不会写文件。大约花 1 美元的额度，可以吗？」
+What runs: `claude` (Opus 5.5, from `bridge/config.json`) under their Claude login, in `$env:TEMP\walkie-live`, started from `node bridge/bin/walkie-dev.js claude --cwd … --clean-env`. What leaves the PC: a few short sentences of Chinese about counting and about itself (no file, no project, nothing of theirs), plus what Claude Code always sends at the start of a session: their global context and hook output. It uses no tool, so nothing is written. Cost: about 0.3 US dollars for the first turn, when the prompt cache is cold, and a few cents for each later one; Runs A, C and D together are about six turns, under 1 dollar of plan quota. Suggested question: 「在一个空的临时文件夹里启动真的 Claude（Opus 5.5，用你的登录），让它回答几句简单的话、数数、压缩一次对话；不会用任何工具，不会写文件。大约花 1 美元的额度，可以吗？」
 
 - [ ] **Step 2: Run A: hello, the status sentence, and a message sent in the middle of a turn**
 
@@ -6591,7 +6591,7 @@ What to read in it:
 - The first `[working]` comes 15 to 30 s after the start: the first message waited for the boot of the prewarmed process. The token of the permission server is never printed.
 - A message sent while a turn is running is merged into that turn by `claude`: expect **one** `[reply]` (turn 2) whose screen text counts to 20 and says 「好了」, one `[working] thinking` and one `[idle]` for the pair. If `claude` instead answered twice (`turn 2` and `turn 3`), `[working]` and `[idle]` must still come in pairs; record what happened, as it is how `claude` behaved today.
 - Keep the cost of every turn. The second and later turns of a process should cost a few cents. A turn that costs 0.2 dollars or more is the 40K cache re-write of Stage 0 coming back: record which turn.
-- A `[failure]` line, or a `[notice] mcp:` line (the permission server did not connect), is the finding. Show it to him, with its kind (`login`, `model`, `other`…), and stop this task.
+- A `[failure]` line, or a `[notice] mcp:` line (the permission server did not connect), is the finding. Show it to them, with its kind (`login`, `model`, `other`…), and stop this task.
 
 - [ ] **Step 3: Run C: stop in the middle of a turn, carry on in the same session, and compact**
 
@@ -6645,11 +6645,11 @@ $b = Measure-Command { 'sleep 30', 'say 只回答一个字：好。', 'wait idle
 "at once: {0:N1} s, after 30 s: {1:N1} s, the boot that waiting hid: about {2:N1} s" -f $a.TotalSeconds, $b.TotalSeconds, ($a.TotalSeconds - ($b.TotalSeconds - 30))
 ```
 
-Expected: a line such as `at once: 32.4 s, after 30 s: 38.1 s, the boot that waiting hid: about 24.3 s`. The last number is how long a message sent at once, with no head start, waits for the boot, and so what `prewarm` saves when he lifts the S3 after the bridge has been up for half a minute. If the second run is faster than 30 s plus a turn of a few seconds, the boot is shorter than 30 s and the figure is only a lower bound: say so.
+Expected: a line such as `at once: 32.4 s, after 30 s: 38.1 s, the boot that waiting hid: about 24.3 s`. The last number is how long a message sent at once, with no head start, waits for the boot, and so what `prewarm` saves when they lift the S3 after the bridge has been up for half a minute. If the second run is faster than 30 s plus a turn of a few seconds, the boot is shorter than 30 s and the figure is only a lower bound: say so.
 
 - [ ] **Step 5: Ask gate G: three files, three answers**
 
-What runs: the real `claude` again, in the same scratch folder, asked to create three small text files one after another. Each Write goes through the permission endpoint and the approvals queue, and the script answers the first with yes, the second with no and a reason, and leaves the third unanswered for 55 s. What may change on the PC: `allowed.txt` should appear in `$env:TEMP\walkie-live`, the other two should not. His own permission rules still apply, so a Bash call that they allow could create a file by another route; the step checks for that. What leaves the PC: three short Chinese sentences, and the answers' words. Cost: about 0.1 to 0.2 dollars and four minutes. Suggested question: 「再启动一次真的 Claude，让它在那个临时文件夹里依次创建三个小文本文件。脚本替你答：第一个允许，第二个拒绝并说理由，第三个不回答，让 55 秒的超时去拒绝。只会在那个临时文件夹里创建文件，可以吗？」
+What runs: the real `claude` again, in the same scratch folder, asked to create three small text files one after another. Each Write goes through the permission endpoint and the approvals queue, and the script answers the first with yes, the second with no and a reason, and leaves the third unanswered for 55 s. What may change on the PC: `allowed.txt` should appear in `$env:TEMP\walkie-live`, the other two should not. Their own permission rules still apply, so a Bash call that they allow could create a file by another route; the step checks for that. What leaves the PC: three short Chinese sentences, and the answers' words. Cost: about 0.1 to 0.2 dollars and four minutes. Suggested question: 「再启动一次真的 Claude，让它在那个临时文件夹里依次创建三个小文本文件。脚本替你答：第一个允许，第二个拒绝并说理由，第三个不回答，让 55 秒的超时去拒绝。只会在那个临时文件夹里创建文件，可以吗？」
 
 - [ ] **Step 6: Run B: allowed, refused with a reason, and unanswered**
 
@@ -6699,7 +6699,7 @@ Expected (paths shortened):
 What to read in it, and what each means for the plan:
 - `#3 timeout` comes about 55 s after `#3 Write` was shown, and **no `#4`** follows for the same file. That is the 55 s limit working: the verdict reaches `claude` before its client gives up at 60 s, so the model is not asked to retry. If a `#4` for `silent.txt` appears, `claude` asked again, and the limit must come down: record the times between the lines and stop here; do not change the number in this task.
 - The reply to `no 这个文件不需要` shows that `claude` was told the reason (it should mention that the user declined, and may repeat the reason); the reply to the timeout shows that it was told nobody answered.
-- `Get-ChildItem "$env:TEMP\walkie-live"` lists `allowed.txt` with the content `ok`, and no `refused.txt` or `silent.txt`. If one of those two exists, `claude` found another way (a Bash call that his rules allow): that is not a bridge failure, but record it.
+- `Get-ChildItem "$env:TEMP\walkie-live"` lists `allowed.txt` with the content `ok`, and no `refused.txt` or `silent.txt`. If one of those two exists, `claude` found another way (a Bash call that their rules allow): that is not a bridge failure, but record it.
 
 - [ ] **Step 7: Clean up and keep the results**
 
@@ -6773,12 +6773,12 @@ with
 ```markdown
 An option the dev CLI does not know, a flag without a value and a flag given twice all stop it with exit 2 before any key is loaded.
 
-`claude` runs the session manager from a terminal, with no S3. It reads one command per line on stdin (`say <text>`, `yes`, `no [reason]`, `stop`, `continue`, `compact`, `new`, `status`, `switch <project>`, `wait idle`, `wait approval`, `sleep <s>`, `quit`; the header of `bridge/src/dev/claude.js` lists them all) and prints what the device would show. It starts the real `claude`, with his login and his quota, in the folder of `--cwd <dir>` (default: the current one) or in a project of `projects.json` with `--project <name>`; the permission server and the approvals are the real ones. Inside the Claude desktop app's own shell it needs `--clean-env`, because the variables of that shell point a nested `claude` at the app. `--command '<json array>'` replaces the program, for the stand-in of the tests. It keeps its state in memory and never touches `%APPDATA%\walkie\state.json`.
+`claude` runs the session manager from a terminal, with no S3. It reads one command per line on stdin (`say <text>`, `yes`, `no [reason]`, `stop`, `continue`, `compact`, `new`, `status`, `switch <project>`, `wait idle`, `wait approval`, `sleep <s>`, `quit`; the header of `bridge/src/dev/claude.js` lists them all) and prints what the device would show. It starts the real `claude`, with their login and their quota, in the folder of `--cwd <dir>` (default: the current one) or in a project of `projects.json` with `--project <name>`; the permission server and the approvals are the real ones. Inside the Claude desktop app's own shell it needs `--clean-env`, because the variables of that shell point a nested `claude` at the app. `--command '<json array>'` replaces the program, for the stand-in of the tests. It keeps its state in memory and never touches `%APPDATA%\walkie\state.json`.
 ```
 
 - [ ] **Step 2: Record what was measured in the spec**
 
-Seven edits to §6.3, §6.4, §8 and §10; the last of them also adds two new items to §10. In the §10 texts, each `<…>` is a value kept from Task 10: replace it with that value and leave nothing in angle brackets. A check he declined, or one that could not run, is written as `Not checked: <why>.` in place of its numbers, and the item then says what is still untested.
+Seven edits to §6.3, §6.4, §8 and §10; the last of them also adds two new items to §10. In the §10 texts, each `<…>` is a value kept from Task 10: replace it with that value and leave nothing in angle brackets. A check they declined, or one that could not run, is written as `Not checked: <why>.` in place of its numbers, and the item then says what is still untested.
 
 In `docs/superpowers/specs/2026-09-29-walkie-design.md`, replace
 
@@ -6878,6 +6878,6 @@ git add README.md docs/superpowers/specs/2026-09-29-walkie-design.md
 git commit -m "Docs: spec and README record what plan 3 measured with the real claude" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
-- [ ] **Step 5: Report to him**
+- [ ] **Step 5: Report to them**
 
-Report in Chinese, as in every reply to him, and say plainly which checks ran and which did not. Give: the cost and time of the turns and whether any looked like the 40K re-write; whether the message sent in the middle of a turn was merged; the three approvals, with the time of the timeout and whether Claude asked again; whether `stop` and `--resume` kept the session; what `/compact` said; what `prewarm` saves; and the three departures from the spec (55 s, no SDK, prewarm) that are now written into it. Say what is still open in §10: the question of an empty answer from `gpt-transcribe` (a call of his, left by plan 2). Then stop: plan 4 (the firmware's state machine, screens and keys, and the bridge's `ui`, `console` and `main`, which join everything into one voice turn) starts with its own plan.
+Report in Chinese, as in every reply to them, and say plainly which checks ran and which did not. Give: the cost and time of the turns and whether any looked like the 40K re-write; whether the message sent in the middle of a turn was merged; the three approvals, with the time of the timeout and whether Claude asked again; whether `stop` and `--resume` kept the session; what `/compact` said; what `prewarm` saves; and the three departures from the spec (55 s, no SDK, prewarm) that are now written into it. Say what is still open in §10: the question of an empty answer from `gpt-transcribe` (a call of theirs, left by plan 2). Then stop: plan 4 (the firmware's state machine, screens and keys, and the bridge's `ui`, `console` and `main`, which join everything into one voice turn) starts with its own plan.

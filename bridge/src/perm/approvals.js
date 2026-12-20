@@ -1,4 +1,4 @@
-// The queue of tool calls waiting for his yes or no (spec 6.4). One is shown on the device at a time, in the order they came;
+// The queue of tool calls waiting for their yes or no (spec 6.4). One is shown on the device at a time, in the order they came;
 // each is denied on its own if nobody answers in time. The permission server asks, the device's keys answer, and the
 // device layer listens to 'show' and 'clear' to know what to put on the APPROVAL screen.
 //
@@ -62,7 +62,7 @@ export function createApprovals({ timeoutMs = 55_000 } = {}) {
     });
   }
 
-  // The answer from the device: `allow`, or a denial with the reason he spoke, if he did. Only the request on the screen can
+  // The answer from the device: `allow`, or a denial with the reason they spoke, if they did. Only the request on the screen can
   // be answered; false means this answer is for one that is already over.
   function answer(id, { allow = false, reason = '' } = {}) {
     const req = queue[0];

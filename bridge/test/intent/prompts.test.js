@@ -37,6 +37,6 @@ test('both prompts list every intent and say what pick_up is', () => {
   const classify = classifyPrompt({ projects });
   const hear = hearPrompt({ projects });
   for (const p of [classify, hear]) assert.ok(p.includes('switch_project, status, pick_up'), p);
-  assert.ok(classify.includes('pick_up: carry on the conversation he was having with Claude on the PC'));
+  assert.ok(classify.includes('pick_up: carry on the conversation they were having with Claude on the PC'));
   assert.ok(hear.includes('接上电脑 -> pick_up'));
 });

@@ -24,7 +24,7 @@ node bridge/bin/walkie.js
 
 S3 上同时装着 On The Beat 的手环固件。On The Beat 占第一个分区（app0），Walkie 在第二个（app1），所以不要对 S3 运行这个固件的 `pio test`。`pio run -t upload` 会转给 `tools/flash.mjs`，`firmware/guard.py` 会拒绝 `-t erase` 和 `-t uploadfs`。凡是要动 S3 的操作，都用 `tools/flash.mjs` 和 `tools/boot.mjs`。
 
-其余内容都在 Wiki 里（英文）：[需要准备什么](https://github.com/LewisSwan24/walkie/wiki/Setting-up)、[命令](https://github.com/LewisSwan24/walkie/wiki/Commands)、[配对](https://github.com/LewisSwan24/walkie/wiki/Pairing)，以及[离开数据线使用](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable)。设计文档和实施计划在 `docs/superpowers/`。
+其余内容都在 Wiki 里（英文）：[需要准备什么](https://github.com/LewisSwan24/walkie/wiki/Setting-up)、[命令](https://github.com/LewisSwan24/walkie/wiki/Commands)、[配对](https://github.com/LewisSwan24/walkie/wiki/Pairing)，以及[离开数据线使用](https://github.com/LewisSwan24/walkie/wiki/Away-from-the-cable)。哪些已经在真机上验证过、哪些还没有，见 [`docs/STATUS.md`](docs/STATUS.md)（英文）。设计文档和实施计划在 `docs/superpowers/`。
 
 ## 接上电脑上的对话
 
@@ -46,3 +46,7 @@ S3 上同时装着 On The Beat 的手环固件。On The Beat 占第一个分区�
 | `tools/` | writing walkie into app1, choosing which app the S3 boots, and `gate-h.mjs`, the check of the screens and keys on the S3, and `gate-p5.mjs`, the check of pairing, the sealed link and ADPCM on it |
 
 </details>
+
+## 许可证
+
+MIT，见 [`LICENSE`](LICENSE)。

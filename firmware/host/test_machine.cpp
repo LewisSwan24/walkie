@@ -659,11 +659,11 @@ TEST(aFrontTapThatBeganBeforeTheApprovalWasOnTheScreenDoesNotAllowIt) {
   Sim s;
   s.show(uiFrame(proto::UI_WORKING, "walkie", "Bash", 4000));
   s.hold(50, true, false);
-  CHECK(s.acts() == "Prepare", "he pressed the front key to talk");
+  CHECK(s.acts() == "Prepare", "they pressed the front key to talk");
   s.m.onApprovalReq(request(3, "Bash", "rm -rf build"), s.now);
   s.hold(20, false, false);
-  CHECK(s.acts() == "End", "the tap ends the talk and answers nothing: he never saw the request");
-  CHECK(s.screen() == Screen::Approval, "the request is still waiting for him");
+  CHECK(s.acts() == "End", "the tap ends the talk and answers nothing: they never saw the request");
+  CHECK(s.screen() == Screen::Approval, "the request is still waiting for them");
   s.front(100);
   CHECK(s.acts() == "Prepare End Allow3", "a tap that began with the request on the screen allows it");
 }
@@ -675,10 +675,10 @@ TEST(aFrontHoldThatBeganBeforeTheApprovalWasOnTheScreenIsNotItsReason) {
   s.acts();
   s.m.onApprovalReq(request(4, "Bash", "git push"), s.now);
   s.hold(300, true, false);
-  CHECK(s.acts() == "Commit0", "the take is an ordinary one: he began it to tell Claude something");
+  CHECK(s.acts() == "Commit0", "the take is an ordinary one: they began it to tell Claude something");
   s.hold(20, false, false);
   CHECK(s.acts() == "End", "and it does not deny the request");
-  CHECK(s.screen() == Screen::Approval, "which waits for him");
+  CHECK(s.screen() == Screen::Approval, "which waits for them");
 }
 
 // ---- pairing confirmation (protocol/frames.md, "Pairing"): the key press on the device is the authority for a key.

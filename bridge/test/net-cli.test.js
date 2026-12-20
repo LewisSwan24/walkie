@@ -210,7 +210,7 @@ test('remove with an SSID that cannot be is exit 2 and sends nothing', async () 
   assert.equal(f.calls.length, 0);
 });
 
-test('a list that gets no answer says to try again, and does not send him to run the list again', async () => {
+test('a list that gets no answer says to try again, and does not send them to run the list again', async () => {
   const f = fixture({ replies: [null] });
   assert.equal(await wifiCommand({ ...f.base, action: 'list' }), 1);
   assert.equal(f.errs.length, 1);

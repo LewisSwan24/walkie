@@ -1,4 +1,4 @@
-// bridge/projects.json: [{name, aliases, path}], the projects he can switch between by voice (spec 6.3).
+// bridge/projects.json: [{name, aliases, path}], the projects they can switch between by voice (spec 6.3).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
