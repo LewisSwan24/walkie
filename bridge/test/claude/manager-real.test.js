@@ -40,6 +40,7 @@ async function world(t, { fake = {}, config = {}, token = null, store = createSt
   const argsFile = join(dir, 'starts.jsonl');
   const approvals = createApprovals({ timeoutMs: 10_000 });
   const shown = [];
+  const logs = []; // the manager's own log: it is where a claude that exited says its exit code
   approvals.on('show', (request) => shown.push(request));
   const server = createPermServer({ decide: (request) => approvals.request(request) });
   const mcp = await server.start();
@@ -48,6 +49,7 @@ async function world(t, { fake = {}, config = {}, token = null, store = createSt
     projects: [{ name: 'proj', aliases: [], path: project }],
     store,
     mcp: token ? { url: mcp.url, token } : mcp,
+    log: (line) => logs.push(line),
     env: { ...process.env, FAKE_CLAUDE: JSON.stringify({ bootMs: 0, turnMs: 0, stateDir: join(dir, 'sessions'), argsFile, ...fake }) },
   });
   const seen = [];
@@ -76,6 +78,9 @@ async function world(t, { fake = {}, config = {}, token = null, store = createSt
     say: (text) => manager.handle({ intent: 'to_claude', text }),
     speak: async (intent, extra = {}) => (await manager.handle({ intent, ...extra })).speak,
     idles: (n) => () => of('idle').length >= n,
+    // What the manager said besides replies, for an assertion message: why a turn ended without one.
+    why: () =>
+      JSON.stringify({ failures: of('failure'), notices: of('notice'), exits: logs.filter((line) => / exited \(code /.test(line)), starts: (existsSync(argsFile) ? readFileSync(argsFile, 'utf8').trim().split('\n').filter(Boolean) : []).length }),
   };
 }
 
@@ -125,10 +130,14 @@ test('a Write they refuse does not happen, and Claude is told', async (t) => {
 });
 
 test('stop kills the process in the middle of a long tool, and the next message resumes the same session', async (t) => {
-  const { of, starts, store, say, speak, idles } = await world(t);
+  const { of, starts, store, say, speak, idles, why } = await world(t);
   await say('你好');
   await until(idles(1), 'the first answer');
+  // An idle also comes when claude exits before it has answered. Then no session was kept, and the checks further down
+  // would fail far from the cause; say the cause here instead.
+  assert.equal(of('reply').length, 1, `the first turn ended without a reply: ${why()}`);
   const session = store.sessionId('proj');
+  assert.ok(session, `the first turn was answered but no session was kept: ${why()}`);
   await say('!sleep 30000');
   await until(() => of('working').some((w) => w.tool === 'Bash'), 'the long tool');
   const [{ pid }] = starts();
