@@ -40,6 +40,9 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 - **The USB TX interrupt can drop the tail of a frame** just after the PC opens the port. A fix (a copy of the core's `HWCDC.cpp` that keeps what the FIFO had no room for) exists in the working repo and has not run on the S3, so it is not here yet.
 - **Traditional Chinese** replies show as boxes on the S3: the font holds simplified characters only. A fix that falls back to a traditional font exists in the working repo and has not run on the S3.
 - **An empty transcript from OpenAI ends the turn** without trying Gemini (spec §10), which is how the one speech miss above happened.
+- **Tests that fail now and then**, not fixed yet:
+  - `bridge/test/claude/manager-real.test.js`, "stop kills the process in the middle of a long tool…": failed once in CI (Windows runner) with the session id `null`. Making the first `claude` exit at once fails it the same way, so the first process most likely died before it answered; locally it has not failed in 8 rounds of two full suites at once. The test now checks that the first turn was answered and, when it was not, says the failure and notice events and the exit code.
+  - `bridge/test/main.test.js`, "a denial with a spoken reason gives the reason to the approvals…": timed out once (20 s) locally, with two full suites running at once. Cause not looked into yet.
 
 ## Limits by design
 
