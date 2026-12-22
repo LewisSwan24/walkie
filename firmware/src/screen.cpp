@@ -47,22 +47,44 @@ uint32_t signature(const ui::View& v, const Extras& x) {
   return h;
 }
 
+// efontCN_16 draws simplified Chinese; Claude may write traditional (a project whose memory asks for it), which only
+// efontTW_16 has. A character goes to the second font only when the first lacks it and the second has it.
+bool inFirstFont(uint32_t cp) {
+  lgfx::FontMetrics m;
+  return cp > 0xFFFF || fonts::efontCN_16.updateFontMetric(&m, (uint16_t)cp) || !fonts::efontTW_16.updateFontMetric(&m, (uint16_t)cp);
+}
+
+// Draws the first n bytes of UTF-8 at (x, y), top left, each run in the font that has it (draw false only measures).
+// Returns the width in pixels at the current text size.
+int text(int x, int y, const char* s, size_t n, bool draw) {
+  int width = 0;
+  for (size_t i = 0; i < n;) {
+    bool first = true;
+    size_t len = ui::fontRun(s + i, n - i, inFirstFont, first);
+    char buf[160];
+    size_t k = len < sizeof buf ? len : sizeof buf - 1;
+    memcpy(buf, s + i, k);
+    buf[k] = 0;
+    canvas.setFont(first ? &fonts::efontCN_16 : &fonts::efontTW_16);
+    width += draw ? (int)canvas.drawString(buf, x + width, y) : (int)canvas.textWidth(buf);
+    i += len;
+  }
+  canvas.setFont(&fonts::efontCN_16);
+  return width;
+}
+
 void put(int x, int y, const char* s, size_t n, uint16_t color) {
-  char buf[160];
-  if (n > sizeof buf - 1) n = sizeof buf - 1;
-  memcpy(buf, s, n);
-  buf[n] = 0;
+  if (n > 159) n = 159;
   canvas.setTextColor(color);
-  canvas.drawString(buf, x, y);
+  text(x, y, s, n, true);
 }
 void put(int x, int y, const char* s, uint16_t color) { put(x, y, s, strlen(s), color); }
 
 void centered(int y, const char* s, uint16_t color, int size) {
   canvas.setTextSize(size);
   canvas.setTextColor(color);
-  canvas.setTextDatum(top_center);
-  canvas.drawString(s, W / 2, y);
-  canvas.setTextDatum(top_left);
+  size_t n = strlen(s);
+  text((W - text(0, 0, s, n, false)) / 2, y, s, n, true);
   canvas.setTextSize(1);
 }
 
@@ -74,10 +96,9 @@ void header(uint16_t bar, const char* left, const char* right) {
   size_t room = ui::COLS > rightCells + 1 ? ui::COLS - rightCells - 1 : 0;
   size_t n = ui::clip(left, strlen(left), (uint8_t)room, shown, sizeof shown);
   put(2, 0, shown, n, WHITE);
-  canvas.setTextDatum(top_right);
+  size_t r = strlen(right);
   canvas.setTextColor(WHITE);
-  canvas.drawString(right, W - 2, 0);
-  canvas.setTextDatum(top_left);
+  text(W - 2 - text(0, 0, right, r, false), 0, right, r, true);
 }
 
 void footer(const char* hint) { put(0, FOOTER_Y, hint, GREY); }
