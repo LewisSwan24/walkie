@@ -50,7 +50,7 @@ test('frame constants match protocol/frames.md', async () => {
     HELLO: 0x01, PING: 0x02, PONG: 0x03,
     AUDIO_UP: 0x10, AUDIO_DOWN: 0x11, CREDIT: 0x12, PLAYED: 0x13,
     UI: 0x20, BUTTON: 0x21, APPROVAL_REQ: 0x22, APPROVAL_RES: 0x23,
-    CMD: 0x30, TEST: 0x31, PAIR: 0x32, NET: 0x33, LOG: 0x3f,
+    CMD: 0x30, TEST: 0x31, PAIR: 0x32, NET: 0x33, RELIABLE: 0x34, ACK: 0x35, LOG: 0x3f,
   });
   assert.equal(FLAG.EOS, 1);
   assert.equal(MAX_PAYLOAD, 1024);
