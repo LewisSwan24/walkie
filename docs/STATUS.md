@@ -28,12 +28,12 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 
 ## Written but not recorded as run
 
-[docs/hardware-acceptance.zh-CN.md](hardware-acceptance.zh-CN.md) puts everything below into one sitting at the S3, in Simplified Chinese: the commands, what to expect, what to record, and what costs money.
+[docs/hardware-acceptance.zh-CN.md](hardware-acceptance.zh-CN.md) is what is left for a person at the S3, in Simplified Chinese. Its first part is one script, `tools/hw-usb.mjs`: it builds `main` and a branch, asks before each flash, runs the USB checks on both, saves the evidence and can put the previous firmware back. The script has run only against a stand-in S3.
 
 - **Gate P5** (`tools/gate-p5.mjs`): pairing, the sealed link and ADPCM on the S3. Committed as "written, not run" on 3 Oct 2026; no result is recorded since.
-- **Gate L** (`tools/gate-l.mjs`): a stand-in S3 and a PC through a deployed relay. No result is recorded.
-- **Gates M and N** (README of the working repo): a whole turn over Wi-Fi, moving between USB and Wi-Fi mid-session, another network, and the standby battery cost. They need the S3, a network and a relay; no result is recorded.
-- **The PC handoff on the watch** (「接上电脑」) and **the conversation page** in a browser: tested on the PC with stand-ins only.
+- **Gate L** (`tools/gate-l.mjs`): a stand-in S3 and a PC through a relay. Every scene held against a relay on localhost, with the full 75 s of silence (22 Dec 2026); it has not run against a deployed one, so the certificate check has not either.
+- **Gates M and N** (README of the working repo): a whole turn over Wi-Fi, moving between USB and Wi-Fi mid-session, another network, and the standby battery cost. They need the S3, a network and a relay; no result is recorded. The PC's half of the move, USB to a localhost relay and back in one conversation, is tested with stand-ins (`bridge/test/move.test.js`).
+- **The PC handoff on the watch** (「接上电脑」) and **the conversation page** in a browser: tested on the PC with stand-ins only. The page is also drawn in headless Chrome (`bridge/test/web/page-browser.test.js`); its copy button is not clicked there.
 - **An empty transcript from OpenAI now gets one try on Gemini** (spec §10), the case of the one speech miss above. Tested with stand-ins only; neither provider has been called with it.
 - **The classifier prompt as worded now.** Stage 0 measured it when it called the person "he"; the wording that says "they" has not been run against OpenAI or Gemini.
 
