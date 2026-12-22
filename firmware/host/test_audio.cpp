@@ -537,3 +537,22 @@ TEST(audioRequestStopFromTheUiLoopStopsThePlayingReplyOnce) {
   runAudio(10);
   CHECK(played().size() == 1, "reported once");
 }
+
+// A CREDIT that is lost is made up for by the next one, because each carries everything granted since the HELLO.
+TEST(everyCreditCarriesTheTotalSinceTheHello) {
+  reset();
+  audio::rxIdle();
+  for (int i = 0; i < 4; i++) frame(false);
+  audio::rxIdle();
+  std::vector<std::vector<uint8_t> > credits;
+  for (const Sent& s : sent)
+    if (s.type == proto::T_CREDIT) credits.push_back(s.p);
+  CHECK(credits.size() == 2, "the window, and then what came back");
+  if (credits.size() == 2) {
+    CHECK(credits[0].size() == 8 && u32(credits[0], 0) == 12288 && u32(credits[0], 4) == 12288, "the first");
+    CHECK(u32(credits[1], 0) == 3840 && u32(credits[1], 4) == 12288 + 3840, "the second");
+    CHECK(audio::creditTotal() == 12288 + 3840, "and PONG says the same");
+  }
+  audio::onHello();
+  CHECK(audio::creditTotal() == 0, "a HELLO starts it over");
+}

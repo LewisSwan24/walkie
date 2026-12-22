@@ -12,6 +12,7 @@ enum : uint8_t {
   T_AUDIO_DOWN = 0x11,
   T_CREDIT = 0x12,
   T_PLAYED = 0x13,
+  T_TAKE_END = 0x14,
   T_UI = 0x20,
   T_BUTTON = 0x21,
   T_APPROVAL_REQ = 0x22,
@@ -20,6 +21,8 @@ enum : uint8_t {
   T_TEST = 0x31,
   T_PAIR = 0x32,
   T_NET = 0x33,
+  T_RELIABLE = 0x34,
+  T_ACK = 0x35,
   T_LOG = 0x3F,
 };
 enum : uint8_t { F_EOS = 0x01, F_REASON = 0x08 };

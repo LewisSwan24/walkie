@@ -11,7 +11,7 @@
 import { randomBytes } from 'node:crypto';
 import { FLAG, TYPE } from '../bridge/src/link/frame.js';
 import { Link } from '../bridge/src/link/link.js';
-import { KEY, PAIR_OP, pairForgetPayload, pairSetPayload, parsePairReply, testKeysPayload, testSelftestPayload } from '../bridge/src/link/messages.js';
+import { KEY, PAIR_OP, approvalReqPayload, pairForgetPayload, parseApprovalRes, pairSetPayload, parsePairReply, testKeysPayload, testSelftestPayload } from '../bridge/src/link/messages.js';
 import { portOpener } from '../bridge/src/dev/connect.js';
 
 const args = process.argv.slice(2);
@@ -26,13 +26,19 @@ const waitFor = async (check, ms) => {
   return check();
 };
 
+const sealedLinks = []; // for the count of messages at the end
+
 // A link with what it saw. `master` null is a plain link; `pairing` is the plain link that holds no key and does not refuse a paired S3.
 async function open({ master = null, pairing = false, adpcm = false, helloMs = 6000 } = {}) {
   const link = new Link({ openPort, master, pairing, adpcm });
-  const seen = { logs: [], statuses: [], pongs: 0, takeFrames: 0, takeEnds: 0, hello: null };
+  if (master) sealedLinks.push(link);
+  const seen = { logs: [], statuses: [], pongs: 0, takeFrames: 0, takeEnds: 0, answers: [], hello: null };
   link.on('log', (l) => seen.logs.push(l));
   link.on('status', (s) => seen.statuses.push(s));
   link.on('pong', () => seen.pongs++);
+  link.on('frame', (f) => {
+    if (f.type === TYPE.APPROVAL_RES) seen.answers.push(parseApprovalRes(f.payload));
+  });
   link.on('audio-up', (f) => {
     seen.takeFrames++;
     if (f.flags & FLAG.EOS) seen.takeEnds++;
@@ -126,6 +132,24 @@ const scenes = {
       await close();
     }
   },
+  'sealed messages: three approvals are shown and each answer comes back once': async () => {
+    if (!paired) return ['skipped: the S3 did not take the key'];
+    const { link, seen, close } = await open({ master: KEY_A });
+    try {
+      if (!seen.hello) return [`no sealed HELLO: ${seen.statuses.join(' | ')}`];
+      for (const id of [1, 2, 3]) {
+        link.send(TYPE.APPROVAL_REQ, approvalReqPayload({ id, tool: 'Gate P5', preview: `approval ${id} of 3: the gate answers it itself` }));
+        await sleep(400);
+        tap(link, id === 2 ? SIDE : FRONT, 150);
+        await waitFor(() => seen.answers.length >= id, 3000);
+      }
+      await sleep(700); // a second copy would have come by now
+      const got = seen.answers.map((a) => `${a.id} ${a.allow ? 'allow' : 'deny'}`).join(', ');
+      return got === '1 allow, 2 deny, 3 allow' ? [] : [`the answers were: ${got || 'none'}`];
+    } finally {
+      await close();
+    }
+  },
   'plain refused: a bridge with no key gets no link from a paired S3': async () => {
     if (!paired) return ['skipped: the S3 did not take the key'];
     const { seen, close } = await open({ helloMs: 4000 });
@@ -214,5 +238,7 @@ try {
     }
   }
 }
+const m = sealedLinks.reduce((sum, l) => ({ confirmed: sum.confirmed + l.messages.confirmed, taken: sum.taken + l.messages.taken }), { confirmed: 0, taken: 0 });
+console.log(`gate P5 messages, sealed: ${m.confirmed} confirmed by the S3, ${m.taken} taken from it`);
 console.log(failed === 0 ? 'gate P5: every scene held' : `gate P5: ${failed} scene(s) did not hold`);
 process.exitCode = failed === 0 ? 0 : 1;

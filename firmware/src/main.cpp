@@ -50,18 +50,20 @@ void bootApp0() {
   esp_restart();
 }
 
-// Runs on the link RX task.
-void post(Kind kind, const uint8_t* p, size_t n) {
+// Runs on the link RX task. False when the UI loop is behind and there is no room.
+bool post(Kind kind, const uint8_t* p, size_t n) {
   static Msg m;
-  if (!inbox || n > sizeof m.data) return;
+  if (!inbox || n > sizeof m.data) return true;  // it would not fit the next time either
   m.kind = kind;
   m.len = (uint16_t)n;
   memcpy(m.data, p, n);
-  if (xQueueSend(inbox, &m, 0) != pdTRUE) usblink::logf("ui queue full: a frame was dropped");
+  if (xQueueSend(inbox, &m, 0) == pdTRUE) return true;
+  usblink::logf("ui queue full: a frame was dropped");
+  return false;
 }
 
-void onUiFrame(const uint8_t* p, size_t n) { post(K_UI, p, n); }
-void onApprovalFrame(const uint8_t* p, size_t n) { post(K_APPROVAL, p, n); }
+bool onUiFrame(const uint8_t* p, size_t n) { return post(K_UI, p, n); }
+bool onApprovalFrame(const uint8_t* p, size_t n) { return post(K_APPROVAL, p, n); }
 
 // Link RX task: the PC asks to set or forget the pairing key. The answer comes from a key press on the UI loop.
 void onPairRequest(uint8_t op) { post(K_PAIR, &op, 1); }
@@ -253,6 +255,7 @@ void setup() {
   h.onUi = onUiFrame;
   h.onApprovalReq = onApprovalFrame;
   h.onPairRequest = onPairRequest;
+  h.creditTotal = audio::creditTotal;
   h.idle = audio::rxIdle;
   h.ringBytes = audioOk ? audio::RING_BYTES : 0;
   netconf::begin();  // before the link: a NET frame may be the first thing it hears

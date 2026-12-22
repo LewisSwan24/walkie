@@ -26,14 +26,19 @@ TEST(builtPayloadsMatchVectors) {
   n = proto::buildPairReply(proto::PAIR_DENIED, proto::PAIR_FORGET, out, sizeof out);
   CHECK(tohex(out, n) == msgHex("pair_denied_forget"), "pair_denied_forget");
   CHECK(proto::buildPairReply(proto::PAIR_OK, proto::PAIR_SET, out, 1) == 0, "a pair reply into a short buffer");
-  n = proto::buildPong(0x12345678u, 5000, 1, 2, out, sizeof out);
-  CHECK(tohex(out, n) == msgHex("pong"), "pong");
-  n = proto::buildCredit(12288, out, sizeof out);
-  CHECK(tohex(out, n) == msgHex("credit"), "credit");
+  n = proto::buildPong(0x12345678u, 5000, 1, 2, 14208, out, sizeof out);
+  CHECK(tohex(out, n) == msgHex("pong_total"), "pong_total");
+  CHECK(tohex(out, 16) == msgHex("pong"), "which begins as PONG always did, for a bridge from before the total");
+  n = proto::buildCredit(1920, 14208, out, sizeof out);
+  CHECK(tohex(out, n) == msgHex("credit_total"), "credit_total");
+  proto::buildCredit(12288, 12288, out, sizeof out);
+  CHECK(tohex(out, 4) == msgHex("credit"), "and CREDIT");
+  n = proto::buildTakeEnd(0xFFFE, proto::F_EOS | proto::F_REASON, out, sizeof out);
+  CHECK(tohex(out, n) == msgHex("take_end_reason"), "take_end_reason");
   proto::Played pl = {480000, 0xCBF43926u, 3, 12288, proto::PLAYED_STOPPED};
   n = proto::buildPlayed(pl, out, sizeof out);
   CHECK(tohex(out, n) == msgHex("played"), "played");
-  CHECK(proto::buildPong(1, 2, 3, 4, out, 15) == 0, "pong into a short buffer");
+  CHECK(proto::buildPong(1, 2, 3, 4, 5, out, 19) == 0, "pong into a short buffer");
   CHECK(proto::buildHello(1, 2, 3, 4, 5, 6, 0, "0.1.0", out, 27) == 0, "hello into a short buffer: 23 bytes and the version");
   CHECK(proto::buildHello(1, 2, 3, 4, 5, 6, 0, "0.1.0", out, 28) == 28, "and just enough");
 }
@@ -116,7 +121,10 @@ TEST(creditLedgerGrantsWhatFits) {
   CHECK(c.grantable(11000) == 0, "no grant the ring could not hold");
   c.received(20000);
   CHECK(c.violations() == 1 && c.outstanding() == 0, "overspending is counted");
+  c.granted(1920);
+  CHECK(c.total() == 12288 + 1920, "the total counts every grant, whatever has come back");
   c.reset();
+  CHECK(c.total() == 0, "and starts over with the link");
   CHECK(c.grantable(4000) == 4000, "after a reset the ring limits the grant");
 }
 

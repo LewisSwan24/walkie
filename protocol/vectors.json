@@ -230,6 +230,17 @@
    }
   },
   {
+   "name": "hello_bridge_reliable",
+   "type": 1,
+   "dir": "down",
+   "hex": "013412ed5e01",
+   "fields": {
+    "proto": 1,
+    "nonce": 1592594996,
+    "reliable": true
+   }
+  },
+  {
    "name": "hello_device",
    "type": 1,
    "dir": "up",
@@ -259,7 +270,58 @@
     "nonceS": 168496141,
     "paired": true,
     "adpcm": true,
+    "reliable": false,
     "version": "0.2.0"
+   }
+  },
+  {
+   "name": "hello_device_v2_reliable",
+   "type": 1,
+   "dir": "up",
+   "hex": "0200803ec05d0000200040e201003412ed5e0d0c0b0a07302e322e30",
+   "fields": {
+    "proto": 2,
+    "upRate": 16000,
+    "downRate": 24000,
+    "ringBytes": 2097152,
+    "uptimeMs": 123456,
+    "nonce": 1592594996,
+    "nonceS": 168496141,
+    "paired": true,
+    "adpcm": true,
+    "reliable": true,
+    "version": "0.2.0"
+   }
+  },
+  {
+   "name": "reliable_approval_res",
+   "type": 52,
+   "dir": "up",
+   "hex": "34122307000100",
+   "fields": {
+    "num": 4660,
+    "type": 35,
+    "payload": "07000100"
+   }
+  },
+  {
+   "name": "reliable_ui_idle",
+   "type": 52,
+   "dir": "down",
+   "hex": "feff200001060077616c6b6965",
+   "fields": {
+    "num": 65534,
+    "type": 32,
+    "payload": "0001060077616c6b6965"
+   }
+  },
+  {
+   "name": "ack",
+   "type": 53,
+   "dir": "up",
+   "hex": "feff",
+   "fields": {
+    "num": 65534
    }
   },
   {
@@ -284,12 +346,45 @@
    }
   },
   {
+   "name": "pong_total",
+   "type": 3,
+   "dir": "up",
+   "hex": "7856341288130000010000000200000080370000",
+   "fields": {
+    "token": 305419896,
+    "uptimeMs": 5000,
+    "badChunks": 1,
+    "seqGaps": 2,
+    "creditTotal": 14208
+   }
+  },
+  {
    "name": "credit",
    "type": 18,
    "dir": "up",
    "hex": "00300000",
    "fields": {
     "bytes": 12288
+   }
+  },
+  {
+   "name": "credit_total",
+   "type": 18,
+   "dir": "up",
+   "hex": "8007000080370000",
+   "fields": {
+    "bytes": 1920,
+    "total": 14208
+   }
+  },
+  {
+   "name": "take_end_reason",
+   "type": 20,
+   "dir": "up",
+   "hex": "feff09",
+   "fields": {
+    "seq": 65534,
+    "flags": 9
    }
   },
   {

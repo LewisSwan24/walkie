@@ -28,5 +28,6 @@ void onHello();                        // the bridge (re)connected: drop any rep
 void onAudioDown(const uint8_t* payload, size_t len, uint8_t flags);  // decodes by the codec bits of the flags
 void setUpCodec(uint8_t codec);        // CMD SET_CODEC: the codec of AUDIO_UP from now on
 void stopFromPc();                     // CMD STOP_AUDIO
+uint32_t creditTotal();                // RX task: all the credit granted since the HELLO
 void rxIdle();                         // grants credit, carries out stops the audio task asks for
 }  // namespace audio
