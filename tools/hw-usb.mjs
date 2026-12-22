@@ -1,9 +1,11 @@
 // The free USB steps of docs/hardware-acceptance.zh-CN.md (1 to 7) in one run, with the S3 on the cable: tools/lib/hw-usb.mjs says
 // what it does. It asks before every flash and, at the end, whether to put back what the S3 held before. No API is called.
-// Usage: node tools/hw-usb.mjs --test <ref> [--main <ref>] [--port COMx] [--rounds n] [--gate-h] [--gate-p5] [--out dir]
+// Usage: node tools/hw-usb.mjs --test <ref> [--main <ref>] [--port COMx] [--opens n] [--gate-h] [--gate-p5] [--out dir]
 //        node tools/hw-usb.mjs restore <dir> [--port COMx]      puts back what a run kept in <dir>
-// Exit code 0 when every check passed, 1 when one did not, 2 for a usage error, 3 when
-// nothing failed but the upload counts do not show whether the USB fix works. What each step printed is kept in the run's folder
+// --test names the build that is judged and --main the one it is compared with. A fix that the test build does not hold is reported as "not
+// in this build" and does not count against it. Gate H runs on both builds, gate P5 on the test build.
+// Exit code 0 when every check passed, 1 when one did not, 2 for a usage error, 3 when nothing failed but the counts do not show whether
+// the USB fix works, or the test build holds none of the fixes. What each step printed is kept in the run's folder
 // (hw-results/<time>/ by default): summary.txt, summary.json, one log per check, the two screen PNGs and the two firmware images.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,11 +17,11 @@ import { PIO, esptool } from './lib/esptool.mjs';
 import { RESTORED, restore, runUsbAcceptance } from './lib/hw-usb.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = `usage: node tools/hw-usb.mjs --test <ref> [--main <ref>] [--port COMx] [--rounds n] [--gate-h] [--gate-p5] [--out dir]
+const USAGE = `usage: node tools/hw-usb.mjs --test <ref> [--main <ref>] [--port COMx] [--opens n] [--gate-h] [--gate-p5] [--out dir]
        node tools/hw-usb.mjs restore <dir> [--port COMx]`;
 
 function parse(argv) {
-  const o = { port: process.env.WALKIE_PORT ?? 'COM8', main: 'origin/main', test: null, rounds: 20, gateH: false, gateP5: false, out: null, rest: [] };
+  const o = { port: process.env.WALKIE_PORT ?? 'COM8', main: 'origin/main', test: null, opens: 200, gateH: false, gateP5: false, out: null, rest: [] };
   const value = (i, name) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new Error(`${name} needs a value`);
@@ -31,17 +33,17 @@ function parse(argv) {
     else if (a === '--main') o.main = value(i++, a);
     else if (a === '--test') o.test = value(i++, a);
     else if (a === '--out') o.out = value(i++, a);
-    else if (a === '--rounds') o.rounds = Number(value(i++, a));
+    else if (a === '--opens') o.opens = Number(value(i++, a));
     else if (a === '--gate-h') o.gateH = true;
     else if (a === '--gate-p5') o.gateP5 = true;
     else if (a.startsWith('-')) throw new Error(`unknown option ${a}`);
     else o.rest.push(a);
   }
   if (!/^COM\d+$/i.test(o.port)) throw new Error(`--port must be COMn, not ${o.port}`);
-  if (!(Number.isInteger(o.rounds) && o.rounds > 0)) throw new Error('--rounds must be a whole number above 0');
+  if (!(Number.isInteger(o.opens) && o.opens > 0)) throw new Error('--opens must be a whole number above 0');
   if (o.rest[0] === 'restore') {
     if (o.rest.length !== 2) throw new Error('restore needs the folder of a run');
-  } else if (o.rest.length || !o.test) throw new Error('--test <ref> names the build under test, e.g. --test origin/fw/usb-tail-and-tw-font');
+  } else if (o.rest.length || !o.test) throw new Error('--test <ref> names the build under test, e.g. --test origin/test/s3-sitting');
   return o;
 }
 
@@ -95,7 +97,7 @@ try {
         { label: 'main', ref: opts.main },
         { label: 'test', ref: opts.test },
       ],
-      rounds: opts.rounds,
+      opens: opts.opens,
       gateH: opts.gateH,
       gateP5: opts.gateP5,
       evidence,
