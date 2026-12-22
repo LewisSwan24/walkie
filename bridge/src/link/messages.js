@@ -11,13 +11,39 @@ export const LIMITS = Object.freeze({ project: 60, tool: 64, text: 900, preview:
 
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-// nonce 0 is reserved for the S3's boot HELLO.
-export function helloPayload(nonce) {
+// nonce 0 is reserved for the S3's boot HELLO. `reliable` adds the flags byte that says this PC takes RELIABLE frames; firmware from before
+// it reads the first five bytes and no further.
+export const PC_HELLO_FLAG = Object.freeze({ RELIABLE: 1 });
+export function helloPayload(nonce, { reliable = false } = {}) {
   if (!isInt(nonce, 1, 0xffffffff)) throw new RangeError(`HELLO nonce must be an integer 1..0xFFFFFFFF, not ${nonce}`);
-  const b = Buffer.alloc(5);
+  const b = Buffer.alloc(reliable ? 6 : 5);
   b[0] = PROTO;
   b.writeUInt32LE(nonce >>> 0, 1);
+  if (reliable) b[5] = PC_HELLO_FLAG.RELIABLE;
   return b;
+}
+
+// RELIABLE (both ways): a message that must arrive, under the number its ACK carries. ACK: that number.
+export const RELIABLE_HEAD = 3;
+export function reliablePayload({ num, type, payload }) {
+  const head = Buffer.alloc(RELIABLE_HEAD);
+  head.writeUInt16LE(num, 0);
+  head[2] = type;
+  return Buffer.concat([head, payload]);
+}
+
+export function parseReliable(p) {
+  return p.length < RELIABLE_HEAD ? null : { num: p.readUInt16LE(0), type: p[2], payload: p.subarray(RELIABLE_HEAD) };
+}
+
+export function ackPayload(num) {
+  const b = Buffer.alloc(2);
+  b.writeUInt16LE(num);
+  return b;
+}
+
+export function parseAck(p) {
+  return p.length < 2 ? null : { num: p.readUInt16LE(0) };
 }
 
 export function pingPayload(token) {
@@ -132,8 +158,8 @@ export function parseNetReply(p) {
 }
 
 // Proto 1 ends its fixed part at the nonce. Proto 2 (a walkie that can seal frames) adds nonceS, the S3's half of the session
-// keys, and a flags byte: bit 0 is set when it is paired, bit 1 when it takes ADPCM.
-export const HELLO_FLAG = Object.freeze({ PAIRED: 1, ADPCM: 2 });
+// keys, and a flags byte: bit 0 is set when it is paired, bit 1 when it takes ADPCM, bit 2 when it takes RELIABLE frames.
+export const HELLO_FLAG = Object.freeze({ PAIRED: 1, ADPCM: 2, RELIABLE: 4 });
 export function parseHello(p) {
   if (p.length < 18) return null;
   const hello = {
@@ -151,17 +177,26 @@ export function parseHello(p) {
     nonceS: p.readUInt32LE(18),
     paired: (p[22] & HELLO_FLAG.PAIRED) !== 0,
     adpcm: (p[22] & HELLO_FLAG.ADPCM) !== 0,
+    reliable: (p[22] & HELLO_FLAG.RELIABLE) !== 0,
     version: p.subarray(23).toString('utf8'),
   };
 }
 
+// `creditTotal`, and `total` in CREDIT: all the credit granted since the HELLO. Firmware from before them leaves them out.
 export function parsePong(p) {
   if (p.length < 16) return null;
-  return { token: p.readUInt32LE(0), uptimeMs: p.readUInt32LE(4), badChunks: p.readUInt32LE(8), seqGaps: p.readUInt32LE(12) };
+  const pong = { token: p.readUInt32LE(0), uptimeMs: p.readUInt32LE(4), badChunks: p.readUInt32LE(8), seqGaps: p.readUInt32LE(12) };
+  return p.length < 20 ? pong : { ...pong, creditTotal: p.readUInt32LE(16) };
 }
 
 export function parseCredit(p) {
-  return p.length < 4 ? null : { bytes: p.readUInt32LE(0) };
+  if (p.length < 4) return null;
+  return p.length < 8 ? { bytes: p.readUInt32LE(0) } : { bytes: p.readUInt32LE(0), total: p.readUInt32LE(4) };
+}
+
+// TAKE_END (S3 to PC): the seq and the flags of the AUDIO_UP frame that ended a take, in case that frame was lost.
+export function parseTakeEnd(p) {
+  return p.length < 3 ? null : { seq: p.readUInt16LE(0), flags: p[2] };
 }
 
 export function parsePlayed(p) {

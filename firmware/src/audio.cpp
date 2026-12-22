@@ -450,13 +450,15 @@ void onAudioDown(const uint8_t* payload, size_t len, uint8_t flags) {
 
 void stopFromPc() { stopStream(FLUSH_STOP); }
 
+uint32_t creditTotal() { return ledger.total(); }
+
 void rxIdle() {
   if (stopWanted.exchange(false)) stopStream(FLUSH_STOP);
   if (flush.load() != FLUSH_NONE) return;  // no credit until the audio task has emptied the ring
   uint32_t g = ledger.grantable(ring.space());
   if (!g) return;
-  uint8_t p[4];
-  size_t n = proto::buildCredit(g, p, sizeof p);
+  uint8_t p[8];
+  size_t n = proto::buildCredit(g, ledger.total() + g, p, sizeof p);
   if (usblink::send(proto::T_CREDIT, 0, p, (uint16_t)n)) ledger.granted(g);
 }
 }  // namespace audio
