@@ -28,6 +28,8 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 
 ## Written but not recorded as run
 
+[docs/hardware-acceptance.zh-CN.md](hardware-acceptance.zh-CN.md) puts everything below into one sitting at the S3, in Simplified Chinese: the commands, what to expect, what to record, and what costs money.
+
 - **Gate P5** (`tools/gate-p5.mjs`): pairing, the sealed link and ADPCM on the S3. Committed as "written, not run" on 3 Oct 2026; no result is recorded since.
 - **Gate L** (`tools/gate-l.mjs`): a stand-in S3 and a PC through a deployed relay. No result is recorded.
 - **Gates M and N** (README of the working repo): a whole turn over Wi-Fi, moving between USB and Wi-Fi mid-session, another network, and the standby battery cost. They need the S3, a network and a relay; no result is recorded.
