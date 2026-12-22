@@ -320,10 +320,11 @@ export class FakeS3 extends EventEmitter {
   }
 }
 
-export async function until(check, what, ms = 20_000) {
+// `explain`, when given, says what the test saw instead, so that a wait that runs out says why.
+export async function until(check, what, ms = 20_000, explain = null) {
   const end = Date.now() + ms;
   while (!check()) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}${explain ? `; instead: ${explain()}` : ''}`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
