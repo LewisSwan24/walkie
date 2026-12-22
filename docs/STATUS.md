@@ -39,7 +39,7 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 
 ## Known problems
 
-- **Frames lost on the link.** About one frame in a thousand of about 1 KB arrives damaged from the S3 to the PC, cause not found; a lost key or approval answer leaves the bridge waiting until the 55 s deny. PC to S3, a burst lost frames until the recording was paced (four frames, then 5 ms).
+- **Frames lost on the link.** About one frame in a thousand of about 1 KB arrives damaged from the S3 to the PC, cause not found. Key presses, approvals and their answers, screens, commands and the end of a reply are now numbered and sent again until they are confirmed (protocol/frames.md, "Messages that must arrive"): with one frame in fifty lost, 500 of them arrived exactly once and the slowest took about 0.2 s, against a stand-in S3. **This needs the new firmware, which has not run on the S3**; with older firmware a lost key or approval answer still leaves the bridge waiting until the 55 s deny. Not covered: audio frames (a take whose last frame is lost is dropped and has to be said again) and CREDIT (a lost one makes the playback window smaller until the next HELLO). PC to S3, a burst lost frames until the recording was paced (four frames, then 5 ms).
 - **The USB TX interrupt can drop the tail of a frame** just after the PC opens the port. A fix (a copy of the core's `HWCDC.cpp` that keeps what the FIFO had no room for) exists in the working repo and has not run on the S3, so it is not here yet.
 - **Traditional Chinese** replies show as boxes on the S3: the font holds simplified characters only. A fix that falls back to a traditional font exists in the working repo and has not run on the S3.
 - **Tests that fail now and then**, not fixed yet:

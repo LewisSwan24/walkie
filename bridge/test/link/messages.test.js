@@ -5,12 +5,15 @@ import {
   CMD, helloPayload, pingPayload, cmdPayload, testPayload,
   uiPayload, approvalReqPayload, testKeysPayload, testMicSourcePayload, testMicPcmPayload, testSnapPayload, testSelftestPayload,
   parseHello, parsePong, parseCredit, parsePlayed, parseButton, parseApprovalRes, parseSnapChunk,
+  reliablePayload, parseReliable, ackPayload, parseAck,
   parseUi, parseApprovalReq, parseTestKeys, pairSetPayload, pairForgetPayload, parsePairReply, PAIR_OP,
 } from '../../src/link/messages.js';
 import { patternBytes } from '../../src/link/pattern.js';
 
 const build = {
   hello_bridge: (f) => helloPayload(f.nonce),
+  hello_bridge_reliable: (f) => helloPayload(f.nonce, { reliable: f.reliable }),
+  reliable_ui_idle: (f) => reliablePayload({ num: f.num, type: f.type, payload: hex(f.payload) }),
   ping: (f) => pingPayload(f.token),
   cmd_set_volume: (f) => cmdPayload(f.op, f.arg),
   cmd_set_mic_gain: (f) => cmdPayload(f.op, f.arg),
@@ -35,6 +38,9 @@ const build = {
 const parse = {
   hello_device: parseHello,
   hello_device_v2: parseHello,
+  hello_device_v2_reliable: parseHello,
+  reliable_approval_res: (p) => ({ ...parseReliable(p), payload: parseReliable(p).payload.toString('hex') }),
+  ack: parseAck,
   pair_ok_set: parsePairReply,
   pair_denied_forget: parsePairReply,
   pong: parsePong,
@@ -68,6 +74,14 @@ test('payloads from the S3 parse to the vector fields', () => {
   for (const m of vectors.messages.filter((m) => m.dir === 'up')) {
     assert.deepEqual(parse[m.name](hex(m.hex)), m.fields, m.name);
   }
+});
+
+test('RELIABLE and ACK: both ends build and read the same bytes, and one cut short is not one', () => {
+  const hexOf = (name) => vectors.messages.find((m) => m.name === name).hex;
+  assert.equal(ackPayload(0xfffe).toString('hex'), hexOf('ack'));
+  assert.equal(reliablePayload({ num: 0x1234, type: 0x23, payload: hex('07000100') }).toString('hex'), hexOf('reliable_approval_res'));
+  assert.equal(parseReliable(hex('3412')), null);
+  assert.equal(parseAck(hex('34')), null);
 });
 
 test('what the PC sends reads back to the vector fields', () => {

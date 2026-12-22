@@ -66,8 +66,8 @@ test('says HELLO every second until walkie answers it, ignoring what came before
   assert.equal(link.ready, false);
   t.mock.timers.tick(1000);
   assert.deepEqual(port.sent().map((f) => [f.type, f.payload.toString('hex')]), [
-    [TYPE.HELLO, '013412ed5e'],
-    [TYPE.HELLO, '013412ed5e'],
+    [TYPE.HELLO, '013412ed5e01'], // the last byte: this bridge takes RELIABLE frames
+    [TYPE.HELLO, '013412ed5e01'],
   ]);
   let hello = null;
   link.on('hello', (h) => { hello = h; });

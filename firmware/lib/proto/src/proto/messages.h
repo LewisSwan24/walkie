@@ -5,7 +5,7 @@
 
 namespace proto {
 const uint8_t PROTO_VERSION = 2;  // what the S3 says in HELLO; the PC's HELLO is still proto 1
-enum : uint8_t { HELLO_PAIRED = 1, HELLO_ADPCM = 2 };  // the flags byte of a proto 2 HELLO
+enum : uint8_t { HELLO_PAIRED = 1, HELLO_ADPCM = 2, HELLO_RELIABLE = 4 };  // the flags byte of a proto 2 HELLO
 enum : uint8_t { PAIR_SET = 1, PAIR_FORGET = 2, PAIR_OK = 3, PAIR_DENIED = 4 };
 // NET (protocol/frames.md, "Network settings (plan 6)"): requests from the PC, replies from the S3.
 enum : uint8_t { NET_WIFI_ADD = 1, NET_WIFI_REMOVE = 2, NET_WIFI_LIST = 3, NET_RELAY_SET = 4, NET_RELAY_CLEAR = 5, NET_OK = 0x80, NET_ERR = 0x81, NET_LIST = 0x82 };

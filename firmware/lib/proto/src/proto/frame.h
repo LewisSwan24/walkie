@@ -20,6 +20,8 @@ enum : uint8_t {
   T_TEST = 0x31,
   T_PAIR = 0x32,
   T_NET = 0x33,
+  T_RELIABLE = 0x34,
+  T_ACK = 0x35,
   T_LOG = 0x3F,
 };
 enum : uint8_t { F_EOS = 0x01, F_REASON = 0x08 };

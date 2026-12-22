@@ -19,6 +19,8 @@ export const TYPE = Object.freeze({
   TEST: 0x31,
   PAIR: 0x32,
   NET: 0x33,
+  RELIABLE: 0x34,
+  ACK: 0x35,
   LOG: 0x3f,
 });
 export const FLAG = Object.freeze({ EOS: 0x01, REASON: 0x08 });

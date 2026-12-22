@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG } from '../../src/config/config.js';
 import { createStateStore } from '../../src/config/state.js';
 import { tone } from '../../src/audio/tone.js';
 import { FakeS3, until } from './fake-s3.js';
+import { faultyPort } from './faults.js';
 import { relayedS3 } from './relay-s3.js';
 
 export const FAKE_CLAUDE = join(import.meta.dirname, '..', 'claude', 'fake-claude.js');
@@ -34,12 +35,14 @@ export function providers(said, spoken, { intent = 'to_claude' } = {}) {
 // `command` stands in for claude (default: the fake). `turn` overrides the turn's timings.
 // `s3` is the stand-in S3's options, `link` those of startBridge that belong to the link (master, adpcm). `relay`: the S3 is behind a real
 // relay instead of on a cable (true, or the options of relayedS3); the bridge then opens the relay port, and `relayed` is its handle.
-export async function world(t, { said = [], adapters = null, openPort = null, turn = {}, approvalTimeoutSec = 10, command = [process.execPath, FAKE_CLAUDE], intent, s3: s3Options = {}, link: linkOptions = {}, relay = false } = {}) {
+// `faults`: what goes wrong with the frames on the way (faults.js).
+export async function world(t, { said = [], adapters = null, openPort = null, turn = {}, approvalTimeoutSec = 10, command = [process.execPath, FAKE_CLAUDE], intent, s3: s3Options = {}, link: linkOptions = {}, relay = false, faults = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'walkie-main-'));
   const project = join(dir, 'proj');
   mkdirSync(project);
   const s3 = new FakeS3(s3Options);
-  const relayed = relay ? await relayedS3(t, s3, { master: linkOptions.master ?? null, ...(relay === true ? {} : relay) }) : null;
+  const port = faults ? faultyPort(s3, faults) : s3;
+  const relayed = relay ? await relayedS3(t, port, { master: linkOptions.master ?? null, ...(relay === true ? {} : relay) }) : null;
   const lines = [];
   const spoken = [];
   const store = createStateStore({ file: null });
@@ -47,7 +50,7 @@ export async function world(t, { said = [], adapters = null, openPort = null, tu
     config: { ...DEFAULT_CONFIG, web: { port: 0 }, claude: { ...DEFAULT_CONFIG.claude, command, prewarm: false, approvalTimeoutSec } },
     projects: [{ name: 'proj', aliases: [], path: project }],
     adapters: adapters ?? providers(said, spoken, { intent }),
-    openPort: openPort ?? relayed?.openPort ?? (async () => s3),
+    openPort: openPort ?? relayed?.openPort ?? (async () => port),
     store,
     home: join(dir, 'home'), // never the real ~/.claude
     env: { ...process.env, FAKE_CLAUDE: JSON.stringify({ stateDir: join(dir, 'sessions') }) },

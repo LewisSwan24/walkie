@@ -13,6 +13,7 @@
 #include "proto/frame.h"
 #include "proto/gate.h"
 #include "proto/messages.h"
+#include "proto/reliable.h"
 #include "proto/router.h"
 #include "status.h"
 #include "version.h"
@@ -36,17 +37,18 @@ bool haveRxSeq = false;           // RX task only
 uint16_t rxSeq = 0;               // RX task only
 proto::Gate gate;                 // sealing and pairing; the RX task and txLock take turns (see gate.h)
 proto::Router router(gate);       // which of USB and the relay is in use (spec 5.3); under txLock, as the gate is
+proto::ReliableSender relTx;      // what must arrive, until the bridge confirms it; under txLock
+proto::ReliableReceiver relRx;    // RX task only
 std::atomic<int> pairAnswerPending{0};  // 0 nothing, 1 yes, 2 no: from the key press to the RX task
 
 uint32_t randomNonce() { return esp_random(); }
 
 // Queues one frame for `transport` (proto::TR_*, or ACTIVE: the one in use, read under the same lock): the relay gets the bare
 // envelope, anything else the COBS wire on USB.
+// The caller holds txLock.
 const uint8_t ACTIVE = 0xff;
-bool sendVia(uint8_t transport, uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
+bool sendLocked(uint8_t transport, uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
   static uint8_t item[1 + proto::MAX_WIRE];  // under txLock
-  if (!txRing) return false;
-  xSemaphoreTake(txLock, portMAX_DELAY);
   proto::Gate::Wire w;
   uint16_t seq = txSeq;
   bool ok = false;
@@ -59,9 +61,26 @@ bool sendVia(uint8_t transport, uint8_t type, uint8_t flags, const uint8_t* payl
                      : proto::encodeFrame(type, w.flags, seq, w.payload, w.len, item + 1, sizeof item - 1);
     ok = n > 0 && xRingbufferSend(txRing, item, n + 1, 0) == pdTRUE;
   }
-  xSemaphoreGive(txLock);
   if (!ok) g_status.txDropped++;
   return ok;
+}
+
+bool sendVia(uint8_t transport, uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
+  if (!txRing) return false;
+  xSemaphoreTake(txLock, portMAX_DELAY);
+  bool ok = sendLocked(transport, type, flags, payload, len);
+  xSemaphoreGive(txLock);
+  return ok;
+}
+
+// Puts what is due of the messages that must arrive on the wire: the first copy, or another when no ACK came. Under txLock.
+void pumpLocked() {
+  proto::ReliableMsg m;
+  while (relTx.due(millis(), m)) {
+    uint8_t p[proto::RELIABLE_HEAD + proto::RELIABLE_DATA];
+    size_t n = proto::buildReliable(m, p, sizeof p);
+    sendLocked(ACTIVE, proto::T_RELIABLE, 0, p, (uint16_t)n);  // one that finds no room counts as lost: it goes again
+  }
 }
 
 uint8_t activeTransport() {
@@ -78,7 +97,7 @@ void sayHello(uint32_t nonce, uint8_t transport) {
   uint8_t p[56];
   xSemaphoreTake(txLock, portMAX_DELAY);
   uint32_t nonceS = nonce ? gate.nonceS() : 0;
-  uint8_t flags = gate.helloFlags();
+  uint8_t flags = (uint8_t)(gate.helloFlags() | proto::HELLO_RELIABLE);
   xSemaphoreGive(txLock);
   size_t n = proto::buildHello(16000, 24000, handlers.ringBytes, millis(), nonce, nonceS, flags, WALKIE_VERSION, p, sizeof p);
   sendVia(transport, proto::T_HELLO, 0, p, (uint16_t)n);
@@ -119,6 +138,44 @@ void onNet(const proto::Frame& f, bool sealed) {
   if (n) send(proto::T_NET, 0, p, (uint16_t)n);
 }
 
+void sendAck(uint16_t num) {
+  uint8_t p[2];
+  size_t n = proto::buildAck(num, p, sizeof p);
+  send(proto::T_ACK, 0, p, (uint16_t)n);
+}
+
+// UI, APPROVAL_REQ and CMD, however they came. False when there was no room for it.
+bool deliver(const proto::Frame& f) {
+  if (f.type == proto::T_UI) return !handlers.onUi || handlers.onUi(f.payload, f.len);
+  if (f.type == proto::T_APPROVAL_REQ) return !handlers.onApprovalReq || handlers.onApprovalReq(f.payload, f.len);
+  proto::Command c;
+  if (f.type == proto::T_CMD && proto::parseCmd(f.payload, f.len, c) && handlers.onCommand) handlers.onCommand(c.op, c.arg);
+  return true;
+}
+
+// Acted on the first time it comes, and confirmed every time, since what was lost may have been the ACK. One there was no room for is
+// not confirmed, so it comes again. A type this S3 does not know is confirmed and ignored.
+void onReliable(const proto::Frame& f) {
+  proto::ReliableMsg m;
+  if (!proto::parseReliable(f.payload, f.len, m)) return;
+  if (relRx.isNew(m.num) && proto::mustArriveDown(m.type)) {
+    proto::Frame inner = f;
+    inner.type = m.type;
+    inner.flags = 0;
+    inner.payload = m.payload;
+    inner.len = m.len;
+    if (m.type == proto::T_CMD) {  // confirmed first: a REBOOT does not come back to do it
+      relRx.take(m.num);
+      sendAck(m.num);
+      deliver(inner);
+      return;
+    }
+    if (!deliver(inner)) return;
+  }
+  if (relRx.isNew(m.num)) relRx.take(m.num);
+  sendAck(m.num);
+}
+
 void onFrame(const proto::Frame& raw, uint8_t transport) {
   proto::Frame f;
   xSemaphoreTake(txLock, portMAX_DELAY);  // a HELLO, or the eighth refusal, changes the session that send() seals with
@@ -127,6 +184,7 @@ void onFrame(const proto::Frame& raw, uint8_t transport) {
   bool fromOther = router.otherTransport() != other;
   uint32_t nonce = gate.helloNonce();
   bool sealed = gate.lastSealed();
+  if (rx == proto::Gate::Hello) relTx.onHello(nonce, proto::helloReliable(f.payload, f.len));
   xSemaphoreGive(txLock);
   if (rx == proto::Gate::Drop) {
     if (fromOther) g_status.rxOther++;
@@ -141,6 +199,7 @@ void onFrame(const proto::Frame& raw, uint8_t transport) {
     haveRxSeq = true;
     rxSeq = f.seq;
     g_status.rxGaps = 0;
+    relRx.onHello(nonce);
     if (handlers.onHello) handlers.onHello();
     sayHello(nonce, transport);
     return;
@@ -164,17 +223,23 @@ void onFrame(const proto::Frame& raw, uint8_t transport) {
     case proto::T_AUDIO_DOWN:
       if (handlers.onAudioDown) handlers.onAudioDown(f.payload, f.len, f.flags);
       return;
-    case proto::T_CMD: {
-      proto::Command c;
-      if (proto::parseCmd(f.payload, f.len, c) && handlers.onCommand) handlers.onCommand(c.op, c.arg);
+    case proto::T_CMD:
+    case proto::T_UI:
+    case proto::T_APPROVAL_REQ:
+      deliver(f);
+      return;
+    case proto::T_RELIABLE:
+      onReliable(f);
+      return;
+    case proto::T_ACK: {
+      uint16_t num;
+      if (!proto::parseAck(f.payload, f.len, num)) return;
+      xSemaphoreTake(txLock, portMAX_DELAY);
+      relTx.ack(num);
+      pumpLocked();
+      xSemaphoreGive(txLock);
       return;
     }
-    case proto::T_UI:
-      if (handlers.onUi) handlers.onUi(f.payload, f.len);
-      return;
-    case proto::T_APPROVAL_REQ:
-      if (handlers.onApprovalReq) handlers.onApprovalReq(f.payload, f.len);
-      return;
     case proto::T_TEST: {
       proto::TestOp t;
       if (proto::parseTest(f.payload, f.len, t) && handlers.onTest) handlers.onTest(t.op, t.args, t.len);
@@ -189,6 +254,7 @@ void onUsbFrame(const proto::Frame& f) { onFrame(f, proto::TR_USB); }
 
 void rxTask(void*) {
   static uint8_t buf[RX_READ];
+  uint32_t gaveUp = 0;
   for (;;) {
     int avail = Serial.available();
     if (avail > 0) {
@@ -210,6 +276,14 @@ void rxTask(void*) {
       proto::Gate::PairReply r = gate.answer(answer == 1);
       xSemaphoreGive(txLock);
       if (r.send) sendPairReply(r);
+    }
+    xSemaphoreTake(txLock, portMAX_DELAY);
+    pumpLocked();
+    uint32_t lost = relTx.gaveUp();
+    xSemaphoreGive(txLock);
+    if (lost != gaveUp) {
+      gaveUp = lost;
+      logf("a message was not confirmed in 5 s: gave up (%lu so far)", (unsigned long)lost);
     }
     if (handlers.idle) handlers.idle();
     vTaskDelay(1);  // always: a busy link must not starve core 0's idle task (task watchdog)
@@ -253,6 +327,17 @@ void begin(const Handlers& h) {
 }
 
 bool send(uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
+  if (txRing && proto::mustArriveUp(type)) {
+    xSemaphoreTake(txLock, portMAX_DELAY);
+    bool on = relTx.on();
+    bool kept = on && relTx.push(type, payload, len);
+    if (kept) pumpLocked();
+    xSemaphoreGive(txLock);
+    if (on) {
+      if (!kept) g_status.txDropped++;
+      return kept;
+    }
+  }
   return sendVia(ACTIVE, type, flags, payload, len);
 }
 

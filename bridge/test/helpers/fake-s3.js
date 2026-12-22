@@ -8,7 +8,8 @@ import { crc32 } from 'node:zlib';
 import { FLAG, TYPE, encodeFrame } from '../../src/link/frame.js';
 import { decodeAdpcm, encodeAdpcm } from '../../src/link/adpcm.js';
 import { FrameDecoder } from '../../src/link/decoder.js';
-import { CMD, KEY, TEST_OP, parseApprovalReq, parseTestKeys, parseUi } from '../../src/link/messages.js';
+import { CMD, HELLO_FLAG, KEY, PC_HELLO_FLAG, TEST_OP, ackPayload, parseAck, parseApprovalReq, parseReliable, parseTestKeys, parseUi, reliablePayload } from '../../src/link/messages.js';
+import { MUST_ARRIVE, ReliableReceiver, ReliableSender } from '../../src/link/reliable.js';
 import { Session } from '../../src/link/session.js';
 import { FakeNetConf } from './fake-net.js';
 
@@ -19,7 +20,8 @@ const u32 = (v) => {
 };
 
 export class FakeS3 extends EventEmitter {
-  sent = []; // every frame the bridge wrote, decoded, in order (a sealed one opened: the plain frame)
+  sent = []; // every frame the bridge wrote, decoded, in order (a sealed one opened: the plain frame; a RELIABLE one: what it carried, once)
+  repeats = 0; // RELIABLE frames that had come before: confirmed again and not acted on
   raw = []; // the same frames as they arrived, a sealed one still sealed
   refused = []; // what a session would not open: { reason, frame }
   out = []; // every buffer written to the bridge, to replay
@@ -38,6 +40,10 @@ export class FakeS3 extends EventEmitter {
   net = new FakeNetConf(); // the Wi-Fi networks and relay host a NET request sets
   netRequests = []; // every NET request that was taken (it came sealed on a paired S3): its plain payload
   netRefused = 0; // NET frames that were not taken: plain, or on an S3 with no key
+  #reliable; // this firmware takes RELIABLE frames
+  #peerReliable = false; // and so does the PC, by its last HELLO
+  #rel = new ReliableSender({ transmit: (m) => this.feed(TYPE.RELIABLE, reliablePayload(m)) });
+  #relIn = new ReliableReceiver();
   #ringBytes;
   #version;
   #proto;
@@ -57,8 +63,8 @@ export class FakeS3 extends EventEmitter {
   // if the front or the side key had been pressed), 'ask' (held until confirmPair()), 'lose-reply' (the key is taken but the OK never
   // arrives) or 'wrong-key' (it says OK but keeps another key). A request for the key it already holds is answered OK at once, as the
   // firmware does. `relay`: the relay host it holds (NET). `adpcm`: the HELLO flags say it takes ADPCM. It decodes AUDIO_DOWN by the codec flag whatever the flags say, and sends AUDIO_UP as
-  // ADPCM once CMD SET_CODEC 1 has come.
-  constructor({ ringBytes = 262144, version = '0.0.0-fake', proto = 1, master = null, nonceS = 0x0a0b0c0d, adpcm = false, pairing = null, relay = null } = {}) {
+  // ADPCM once CMD SET_CODEC 1 has come. `reliable`: firmware with RELIABLE frames (proto 2 only); without it, firmware from before them.
+  constructor({ ringBytes = 262144, version = '0.0.0-fake', proto = 1, master = null, nonceS = 0x0a0b0c0d, adpcm = false, pairing = null, relay = null, reliable = false } = {}) {
     super();
     this.net.relay = relay;
     this.#ringBytes = ringBytes;
@@ -68,6 +74,7 @@ export class FakeS3 extends EventEmitter {
     this.#paired = master !== null;
     this.#nonceS = nonceS;
     this.#adpcm = adpcm;
+    this.#reliable = reliable && proto >= 2;
     this.#pairMode = pairing;
   }
 
@@ -101,6 +108,19 @@ export class FakeS3 extends EventEmitter {
         }
         frame = r.frame;
       }
+      if (this.#reliable && frame.type === TYPE.ACK) {
+        this.#rel.ack(parseAck(frame.payload).num);
+        continue;
+      }
+      if (this.#reliable && frame.type === TYPE.RELIABLE) {
+        const m = parseReliable(frame.payload);
+        setImmediate(() => this.feed(TYPE.ACK, ackPayload(m.num)));
+        if (!this.#relIn.take(m.num)) {
+          this.repeats++;
+          continue;
+        }
+        frame = { type: m.type, flags: 0, seq: frame.seq, payload: m.payload };
+      }
       this.sent.push(frame);
       const sealed = Boolean(this.session) && f.type !== TYPE.HELLO && f.type !== TYPE.PAIR;
       setImmediate(() => this.#answer(frame, sealed));
@@ -109,6 +129,7 @@ export class FakeS3 extends EventEmitter {
   }
 
   close() {
+    this.#rel.reset();
     this.emit('close');
     this.removeAllListeners('data'); // a closed port says nothing more, even to a Link that is still listening
   }
@@ -118,6 +139,7 @@ export class FakeS3 extends EventEmitter {
   #answer(f, sealed) {
     switch (f.type) {
       case TYPE.HELLO:
+        this.#peerReliable = this.#reliable && f.payload.length > 5 && (f.payload[5] & PC_HELLO_FLAG.RELIABLE) !== 0;
         this.#answerHello(f.payload.readUInt32LE(1));
         break;
       case TYPE.PING:
@@ -195,6 +217,10 @@ export class FakeS3 extends EventEmitter {
   }
 
   #answerHello(nonceP) {
+    if (nonceP !== this.#lastNonceP) {
+      this.#rel.reset(); // another handshake: what was meant for the last bridge is not for this one
+      this.#relIn.reset();
+    }
     this.#lastNonceP = nonceP;
     this.#upCodec = 0;
     this.#upIndex = 0;
@@ -210,7 +236,7 @@ export class FakeS3 extends EventEmitter {
     if (v2) {
       const nonceS = (this.#nonceS + this.#hellos++) >>> 0;
       hello.writeUInt32LE(nonceS, 18);
-      hello[22] = (this.#paired ? 1 : 0) | (this.#adpcm ? 2 : 0);
+      hello[22] = (this.#paired ? 1 : 0) | (this.#adpcm ? 2 : 0) | (this.#reliable ? HELLO_FLAG.RELIABLE : 0);
       this.session = this.#master ? new Session({ master: this.#master, nonceP, nonceS, role: 's3' }) : null;
     }
     hello.write(this.#version, head);
@@ -263,6 +289,10 @@ export class FakeS3 extends EventEmitter {
 
   // `plain` sends a frame unsealed even on a sealed link, as an attacker or a downgrade would.
   feed(type, payload = Buffer.alloc(0), flags = 0, { plain = false } = {}) {
+    if (this.#peerReliable && MUST_ARRIVE.up.has(type)) {
+      this.#rel.push(type, payload);
+      return;
+    }
     let frame = { type, flags, seq: this.#seq++, payload };
     if (this.session && !plain && type !== TYPE.HELLO && type !== TYPE.PAIR) frame = this.session.seal(frame);
     const wire = Buffer.from(encodeFrame(frame));

@@ -18,7 +18,7 @@ Before encoding, a frame (the envelope) is, with every integer little endian:
 - CRC-16/CCITT-FALSE: polynomial 0x1021, initial value 0xFFFF, no reflection, no final XOR. ASCII `123456789` gives 0x29B1.
 - On the wire a frame is `0x00`, COBS(envelope), `0x00`. COBS is Cheshire and Baker's byte stuffing: the encoded envelope contains no 0x00 and is at most one byte per 254 longer, plus one.
 - A receiver splits the stream on 0x00 and ignores empty chunks. Every other chunk is one candidate frame. It is bad when it is longer than 1100 bytes, is not valid COBS, decodes to fewer than 8 bytes, has a `len` other than its decoded length minus 8, has `len` above 1024, or fails the CRC. A bad chunk is dropped and counted; nothing else happens. Because every frame starts with its own 0x00, text printed before it (the ROM's boot banner, a crash message) costs only that text.
-- `seq` counts the frames sent in each direction, from 0 at start-up, wrapping at 65536. A receiver counts a gap whenever a frame's seq is not the previous one plus 1. Gaps are for diagnosis only: nothing is sent again. At every HELLO the receiver takes the HELLO's seq as its new baseline (the next frame is expected at seq + 1) and zeroes its seq-gap count (on the S3 that is the seq_gaps reported in PONG). The S3 does this for every HELLO from the PC; the PC does it for the S3's answer to its current nonce, not for a boot HELLO or an answer to an earlier nonce. Bad-chunk counts are not reset, and the sender's own numbering carries on.
+- `seq` counts the frames sent in each direction, from 0 at start-up, wrapping at 65536. A receiver counts a gap whenever a frame's seq is not the previous one plus 1. Gaps are for diagnosis only: what is sent again is decided by the numbers of RELIABLE frames (see Messages that must arrive), not by seq. At every HELLO the receiver takes the HELLO's seq as its new baseline (the next frame is expected at seq + 1) and zeroes its seq-gap count (on the S3 that is the seq_gaps reported in PONG). The S3 does this for every HELLO from the PC; the PC does it for the S3's answer to its current nonce, not for a boot HELLO or an answer to an earlier nonce. Bad-chunk counts are not reset, and the sender's own numbering carries on.
 
 ## Flags
 
@@ -70,15 +70,18 @@ A receiver decodes an audio frame by its codec flag, so nothing is negotiated. `
 | 0x30 | CMD | PC to S3 | u8 op, then its argument |
 | 0x31 | TEST | PC to S3, and SNAP chunks S3 to PC | u8 op, then its arguments |
 | 0x32 | PAIR | both | u8 op, then its argument: see Pairing |
+| 0x33 | NET | both | see Network settings |
+| 0x34 | RELIABLE | both | u16 number, u8 type, then that type's payload: see Messages that must arrive |
+| 0x35 | ACK | both | u16 number |
 | 0x3F | LOG | S3 to PC | one line of UTF-8 text, no newline |
 
 A receiver ignores types it does not know.
 
 ### HELLO
 
-- PC to S3: `u8 proto (1), u32 nonce`. The PC picks a new non-zero nonce for each handshake, sends HELLO when it opens the port, and repeats it once a second until the S3 answers. On every PC HELLO the S3 starts the link over: seq counting, credit, and any reply it was playing, which it drops without a PLAYED.
+- PC to S3: `u8 proto (1), u32 nonce, u8 flags`. Bit 0 of flags: this PC takes RELIABLE frames. A bridge from before them sends no flags byte, which means 0; firmware from before them reads the first five bytes and no further. The PC picks a new non-zero nonce for each handshake, sends HELLO when it opens the port, and repeats it once a second until the S3 answers. On every PC HELLO the S3 starts the link over: seq counting, credit, and any reply it was playing, which it drops without a PLAYED.
 - S3 to PC: `u8 proto (1), u8 reserved (0), u16 up_rate (16000), u16 down_rate (24000), u32 ring_bytes, u32 uptime_ms, u32 nonce`, then the firmware version as UTF-8 to the end of the payload. In an answer, the nonce is the one from the PC's HELLO; in the HELLO the S3 sends at boot, it is 0.
-- S3 to PC, proto 2 (a walkie that can seal frames): the same fields, then `u32 nonceS` and `u8 flags` before the version string. `nonceS` is the S3's fresh random half of the session keys. Flags: bit 0 set when the S3 is paired, bit 1 set when it takes ADPCM (see Audio codec). The S3 answers a PC HELLO with proto 2 and starts a new session (keys from the PC's nonce and its `nonceS`, counters at 0) at every HELLO it gets, so a repeated HELLO gives a second answer with another `nonceS`.
+- S3 to PC, proto 2 (a walkie that can seal frames): the same fields, then `u32 nonceS` and `u8 flags` before the version string. `nonceS` is the S3's fresh random half of the session keys. Flags: bit 0 set when the S3 is paired, bit 1 set when it takes ADPCM (see Audio codec), bit 2 set when it takes RELIABLE frames. The S3 answers a PC HELLO with proto 2 and starts a new session (keys from the PC's nonce and its `nonceS`, counters at 0) at every HELLO it gets, so a repeated HELLO gives a second answer with another `nonceS`.
 - A PC with no key takes a proto 2 answer that says unpaired exactly like a proto 1 answer: plain frames. It refuses a paired S3 and says to run `walkie pair`.
 - A PC with a key accepts only an answer that says paired, and then derives the session keys from its nonce and `nonceS`. The link is not ready yet: it becomes ready when the first frame from the S3 opens under those keys (any frame; the PC also sends a sealed PING at once), because only an S3 that holds the same key can make one. HELLO goes on every second until then; if nothing has opened after 3 s the PC says the key is probably wrong. An answer that says unpaired, or proto 1, is refused with a message to run `walkie pair`. Once the link is ready, a further answer with the same nonce starts a new session on the new `nonceS` and sets the credit to 0 again.
 - The PC ignores every frame until an S3 HELLO that carries its current nonce. That HELLO makes the link ready and sets the PC's credit to 0. A second answer with the same nonce (to a repeated HELLO) sets the credit to 0 again, because the S3 started over again. Once the link is ready, a HELLO with nonce 0 means the S3 restarted: the reply being sent fails, and the PC shakes hands again with a new nonce. Any other HELLO was queued before the PC opened the port, and is ignored. The S3's USB port holds output until someone reads it, so a stale HELLO from boot is normal.
@@ -86,6 +89,29 @@ A receiver ignores types it does not know.
 ### PING and PONG
 
 The PC pings once a second, and once at once when the S3's HELLO answer makes the link ready (the S3 shows OFFLINE until it has had a PING, so a bridge that waited for the first tick left it offline for a second). The S3 answers with the same token, its uptime, and its counts of bad chunks and seq gaps. The PC considers the link down after 3 s without a PONG and goes back to saying HELLO. The S3 shows the PC as offline after 3 s without a PING.
+
+### Messages that must arrive (RELIABLE and ACK)
+
+A frame can be lost on the way. For most types that is harmless or already dealt with; a few carry something that happens once and that the other end waits for, and those travel inside a RELIABLE frame until they are confirmed.
+
+| Must arrive | Why |
+|---|---|
+| APPROVAL_REQ, APPROVAL_RES | without one of them the tool call waits until the bridge denies it after 55 s |
+| BUTTON, CMD | a key press or a command that nobody repeats |
+| UI | the screen stays wrong until the next change |
+| PLAYED | the next reply waits for it |
+
+Everything else goes out once, as before: a lost AUDIO frame costs 20 ms, or the take when it was the last one; PING and HELLO repeat by themselves; `walkie pair` asks again; a NET command reports that no answer came; SNAP is asked for again; LOG is for people. CREDIT is not covered: a lost one makes the window smaller until the next HELLO.
+
+- **Who may send it.** Only an end whose peer said in its HELLO that it takes RELIABLE frames. Without that the same messages go in plain frames of their own type, as in every version before, and both ends always accept those. RELIABLE is a type of its own and not a flag, so an end that does not know it ignores it instead of misreading it.
+- **Sending.** Each end numbers its messages, going up by 1 and wrapping at 65536. One message is on its way at a time and the others wait, so they arrive in the order they were sent; that matters because a UI frame ends an approval. It is sent again 200 ms after the first copy, then after 400, 800 and every 1000 ms. After 5 s it is given up, which is logged, and the next one has its turn.
+- **Receiving.** A message is new when its number is ahead of the last one taken (by less than 32768), or when it is the first since the handshake. A new one is acted on. Every RELIABLE frame is answered with an ACK of its number, new or not, because what was lost may have been the ACK. There is one exception: the S3 does not confirm a UI or APPROVAL_REQ it has no room for, so that it comes again. A type that may not travel this way is confirmed and ignored.
+- **A handshake.** Messages belong to the PC's HELLO nonce. A HELLO with a new nonce makes both ends drop what is waiting and forget the last number taken: an answer given to one bridge must never reach another, whose approvals may carry the same ids. After it the bridge sends the current screen or approval again. A HELLO that repeats the nonce changes nothing here.
+- **Sealed links.** RELIABLE and ACK are sealed like any other frame, number included. A message that is sent again is sealed again, with the next counter, so the rule that a counter never goes back stays as it is, and a recorded frame is refused before its number is looked at. The bytes of the first copy are never sent twice.
+- **The relay** forwards these frames like any other and drops them when the peer is away; they are then sent again. A round trip above 200 ms costs a second copy, which the receiver drops.
+- **What the bridge leaves out.** A new UI replaces UI and APPROVAL_REQ messages that have not gone out yet. A STOP_AUDIO that is not confirmed when its reply ends is dropped, so that a late one cannot cut the next reply.
+- The S3 keeps up to 8 messages waiting. It confirms a CMD before it carries it out, because REBOOT does not come back.
+- With a type byte and a number in front, a payload sent this way holds at most 1001 bytes on a sealed link.
 
 ### Pairing (PAIR)
 
