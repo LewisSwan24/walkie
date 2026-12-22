@@ -101,28 +101,48 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
 
   // The words of the clip from the first provider that can give them: {transcript, by, answer?} or null. A provider
   // that hears the audio itself (Gemini) brings its classification along as `answer`.
+  // A transcript with no words in it gets one more try, on another provider that can be asked (spec §10: OpenAI once
+  // heard nothing in a take that Gemini got right). One only, whatever it answers or however it fails, so that a clip
+  // of noise costs one extra call and not one per provider and model. A filler sound is something heard: no retry.
   async function transcribe(wav, clipMs, ask) {
     const { only, classify, currentProject, busy } = ask;
     const keys = adapters.flatMap((a) => (a.transcribe ? [`${a.name}:transcribe`] : a.hear ? a.hearModels.map((m) => `${a.name}:hear:${m}`) : []));
     const force = soonest(keys, only, 'transcription');
+    let empty = null; // the first wordless transcript, while its one extra try is still to come
+    const settle = (heard) => {
+      if (empty) return hasWords(heard.transcript) ? heard : empty;
+      if (hasWords(heard.transcript)) return heard;
+      empty = heard;
+      log(`speech: ${heard.by} heard nothing; asking the next provider once`);
+      return null;
+    };
     for (const a of adapters) {
       if (a.transcribe) {
         const key = `${a.name}:transcribe`;
         if (!usable(a, key, only, force)) continue;
         const ms = Math.round(a.limits.transcribeBaseMs + config.transcribeClipFraction * clipMs);
+        const tried = Boolean(empty);
         const r = await attempt(key, `${a.name} transcribe`, ms, ask, (signal) => a.transcribe(wav, { prompt: transcriptionPrompt(projects), signal }));
-        if ('value' in r) return { transcript: String(r.value ?? '').trim(), by: a.name };
+        if ('value' in r) {
+          const heard = settle({ transcript: String(r.value ?? '').trim(), by: a.name });
+          if (heard) return heard;
+        } else if (tried) return empty;
       } else if (a.hear) {
         for (const model of a.hearModels) {
+          if (empty?.by === a.name) break; // its next model is no second opinion
           const key = `${a.name}:hear:${model}`;
           if (!usable(a, key, only, force)) continue;
           const prompt = hearPrompt({ projects, currentProject, busy, classify });
+          const tried = Boolean(empty);
           const r = await attempt(key, `${a.name} hear (${model})`, a.limits.hearMs, ask, (signal) => a.hear(wav, { prompt, classify, model, signal }));
-          if ('value' in r) return { transcript: String(r.value.transcript ?? '').trim(), by: a.name, answer: r.value };
+          if ('value' in r) {
+            const heard = settle({ transcript: String(r.value.transcript ?? '').trim(), by: a.name, answer: r.value });
+            if (heard) return heard;
+          } else if (tried) return empty;
         }
       }
     }
-    return null;
+    return empty;
   }
 
   // What an utterance asks for: the model's answer when it can be trusted, else a fixed phrase, else work for Claude.
