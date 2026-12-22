@@ -8,20 +8,18 @@
 
 时间都是估计值，没有实测。命令在 PowerShell 里、仓库根目录下运行。
 
-## 第一部分：USB，不花钱（约 1 小时）
+## 第一部分：USB，不花钱
+
+一个命令同时检查两个 PR：
+
+- [#10](https://github.com/LewisSwan24/walkie/pull/10)：USB 丢帧尾的修复和繁体字；
+- [#13](https://github.com/LewisSwan24/walkie/pull/13)：丢掉的按键、批准和命令会自动补发。
+
+两个 PR 合在测试分支 `test/s3-sitting` 里，这个分支只用来测试，不会合并。
 
 ### 1. 准备
 
-1. 准备好公开仓和依赖：
-
-   ```powershell
-   git clone https://github.com/LewisSwan24/walkie.git walkie-hw
-   ```
-
-   ```powershell
-   cd walkie-hw; npm --prefix bridge install
-   ```
-
+1. 用已经准备好的 `walkie-hw` 文件夹。没有的话，在「文档」里运行 `git clone https://github.com/LewisSwan24/walkie.git walkie-hw`，再运行 `npm --prefix walkie-hw/bridge install`。
 2. 确认 PlatformIO 装在 `%USERPROFILE%\.platformio`。
 3. 用 USB 线接上 S3，关掉正在运行的 `walkie.js`。
 4. 如果 S3 以前配对过，先运行 `node bridge/bin/walkie.js pair --forget`，在 S3 上按正面键确认。门 P5 只能在没有配对的 S3 上跑。
@@ -29,26 +27,45 @@
 ### 2. 跑脚本
 
 ```powershell
-git fetch origin; node tools/hw-usb.mjs --test origin/fw/usb-tail-and-tw-font --gate-h --gate-p5
+cd "$HOME\Documents\walkie-hw"; git fetch origin; git switch --detach origin/test/s3-sitting; node tools/hw-usb.mjs --test origin/test/s3-sitting --gate-h --gate-p5
 ```
 
 默认端口是 COM8，不同的话加 `--port COMx`。
 
-脚本会先编译 main 和草稿 PR [#10](https://github.com/LewisSwan24/walkie/pull/10) 两个版本，再备份 S3 里现有的 walkie 固件和启动选择。然后依次刷入这两个版本，每个版本都跑自检、链路检查、20 次上行和繁体字截图。门 H 和门 P5 只在 main 上跑。on-the-beat 所在的 app0 不会被写入。
+脚本先编译 main 和测试分支，备份 S3 里现有的 walkie 固件和启动选择，再依次刷入这两个版本检查。on-the-beat 所在的 app0 不会被写入。编译之外，每个版本估计要 7 分钟左右，其中反复打开端口占 4 分钟。
 
 **要你做的：**
 
-- 每次刷机前脚本会问一次，输入 `y` 才会刷。
-- 跑门 P5 时，看 S3 屏幕的提示按两次键：先按侧面键，最后按正面键。每次最多等 35 秒。
-- 打开脚本最后列出的两张截图。`tw-main.png` 里应该有方框，`tw-test.png` 里每个字都应该显示出来。
-- 最后脚本会问留下 #10 还是恢复原来的固件。结果是 PASS、截图也没问题，就输入 `k` 留下；直接按回车会恢复原样。
+| 什么时候 | 做什么 |
+|---|---|
+| 每次刷机前，共两次 | 输入 `y` |
+| 门 P5 开始前 | 按回车 |
+| 门 P5 期间 | 窗口里出现 `press the SIDE key` 时按侧面键，出现 `press the FRONT key` 时按正面键。每次最多等 30 秒 |
+| 脚本快结束时 | 打开它列出的两张截图。`tw-main.png` 里应该有方框，`tw-test.png` 里每个字都应该显示出来 |
+| 最后一问 | 结果是 PASS、截图也没问题，就输入 `k` 留下新固件；直接按回车会恢复原样 |
+
+其他时候 S3 屏幕会自己变，还会响几次提示音，不用管，也别按键。
+
+**它检查什么：**
+
+| 检查 | main | 测试分支 |
+|---|---|---|
+| 自检、链路上下行 | 要通过 | 要通过 |
+| 打开端口 200 次，数有几次收到被截短的帧（#10） | 用来对照 | 要明显比 main 少 |
+| 繁体字截图（#10） | 用来对照 | 要和 main 不同，再由你看一眼 |
+| 电脑这边故意丢掉十分之一的帧，再自动按 40 次键（#13） | 只记数 | 每次按键和批准都要刚好到一次 |
+| 丢掉录音的最后一帧、丢掉播放的额度消息（#13） | 不做 | 录音要能结束，声音要放完 |
+| 门 H | 只记录 | 要通过，并且用上了新的消息 |
+| 门 P5（加密链路） | 不做 | 要通过，并且用上了新的消息 |
+
+`--test` 也可以换成别的分支。分支里没有的修复会写成 `not in this build`，不算失败。
 
 **看结果：**
 
 | 最后一行 | 意思 |
 |---|---|
-| `PASS` | 全部通过，上行失败的次数也说明 #10 的 USB 修复有效 |
-| `INCONCLUSIVE` | 没有失败，但上行失败的次数太少，看不出修复有没有用。加上 `--rounds 100` 再跑一次 |
+| `PASS` | 全部通过，对照的次数也说明 USB 修复有效 |
+| `INCONCLUSIVE` | 没有失败，但 main 上被截短的次数太少，看不出 USB 修复有没有用。加上 `--opens 400` 再跑一次 |
 | `FAIL` | 有检查没通过，具体是哪一项写在 `summary.txt` 里 |
 
 证据都在 `hw-results` 下以时间命名的文件夹里。中途断了也能恢复原来的固件：
@@ -145,7 +162,7 @@ node bridge/bin/walkie.js wifi add <网络名>
 |---|---|---|
 | 已有测试覆盖 | 13 门 L（本机中继） | 1 |
 | 这次在电脑上自动化 | 11 对话页（无界面 Chrome） | 1 |
-| 接上 S3 后脚本自己跑 | 2 刷 main，3 基线，4 门 H，6 USB 修复，7 繁体字 | 5 |
+| 接上 S3 后脚本自己跑 | 2 刷 main，3 基线，4 门 H，6 USB 修复，7 繁体字；另外新加了丢帧补发 | 5 |
 | 需要人 | 1 准备，5 门 P5 的两次按键，8 配对，9 一轮对话，10 接上电脑，12 设置中继，14 门 M，15 门 N | 8 |
 
 需要人的 8 步里，第 5、8、9、10、14 步的电脑端逻辑也有测试，用的是模拟的 S3。
