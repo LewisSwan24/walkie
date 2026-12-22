@@ -37,4 +37,13 @@ size_t wrap(const char* text, size_t n, uint8_t cells, Line* out, size_t cap);
 // cap; returns the length without the NUL.
 size_t clip(const char* text, size_t n, uint8_t cells, char* dst, size_t cap);
 
+// The screen draws with two fonts: efontCN_16 (simplified) first, and efontTW_16 for a character only it has, so that
+// traditional text from Claude is not drawn as boxes. `inFirst` says whether a code point goes to the first font.
+typedef bool (*InFirstFont)(uint32_t codePoint);
+
+// The run at the start of the text that one font draws: up to the first character on which `inFirst` changes its
+// answer. `first` says which font. A malformed byte is one character of the first font, which draws it as a box. Returns
+// the run's length in bytes, and 0 only when n is 0.
+size_t fontRun(const char* text, size_t n, InFirstFont inFirst, bool& first);
+
 }  // namespace ui
