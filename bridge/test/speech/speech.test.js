@@ -99,12 +99,36 @@ test('a clip with under 300 ms left after the trim goes nowhere', async () => {
   assert.equal((await speech.hear(clip(300))).status, 'ok');
 });
 
-test('an empty transcript is 没听清 and goes nowhere, not even to the fallback', async () => {
+// spec §10: OpenAI once heard nothing in a take that Gemini got right. An empty transcript gets one more try on the
+// fallback, and only one: noise would otherwise cost a call per provider and model.
+test('an empty transcript from OpenAI is tried once on Gemini, and what Gemini heard is used', async () => {
   const openai = fake('openai', { transcribe: async () => ' \n ', classify: async () => answer('stop') });
   const gemini = fake('gemini', { hear: async () => ({ transcript: '继续', intent: 'continue' }) });
-  const { speech } = make([openai, gemini]);
-  assert.deepEqual(await speech.hear(clip(1000)), { status: 'unclear', reason: 'empty', transcript: '' });
-  assert.equal(openai.calls.classify?.length ?? 0, 0);
+  const { speech, lines } = make([openai, gemini]);
+  const r = await speech.hear(clip(1000));
+  assert.deepEqual([r.status, r.transcript, r.intent, r.transcribedBy], ['ok', '继续', 'continue', 'gemini']);
+  assert.equal(openai.calls.classify?.length ?? 0, 0, "Gemini's own classification is used");
+  assert.equal(gemini.calls.hear.length, 1);
+  assert.ok(lines.some((line) => /openai heard nothing/.test(line)), 'the extra call is logged');
+});
+
+test('an empty transcript costs at most one extra call: Gemini hearing nothing too, or failing, is 没听清', async () => {
+  const empty = { status: 'unclear', reason: 'empty', transcript: '' };
+  const quiet = fake('gemini', { hear: async () => ({ transcript: ' ', intent: 'to_claude', text: '' }) });
+  assert.deepEqual(await make([fake('openai', { transcribe: async () => '' }), quiet]).speech.hear(clip(1000)), empty);
+  assert.equal(quiet.calls.hear.length, 1, 'not the second Gemini model as well');
+  const broken = fake('gemini', { hear: async () => Promise.reject(httpError('gemini', 'hear', 503)) });
+  assert.deepEqual(await make([fake('openai', { transcribe: async () => '' }), broken]).speech.hear(clip(1000)), empty, 'what was heard was nothing, not "unavailable"');
+  assert.equal(broken.calls.hear.length, 1, 'a failed extra call is not followed by another');
+});
+
+test('a filler sound or a clip too short for speech is not sent to the fallback', async () => {
+  const gemini = fake('gemini', { hear: async () => ({ transcript: '继续', intent: 'continue' }) });
+  const filler = make([fake('openai', { transcribe: async () => '嗯。' }), gemini]).speech;
+  assert.equal((await filler.hear(clip(1000))).reason, 'empty');
+  const openai = fake('openai', { transcribe: async () => '' });
+  assert.equal((await make([openai, gemini]).speech.hear(clip(100))).reason, 'too-short');
+  assert.equal(openai.calls.transcribe.length, 0);
   assert.equal(gemini.calls.hear.length, 0);
 });
 
@@ -324,6 +348,7 @@ test('an intent Gemini gives that cannot be used falls back to a fixed phrase, t
 test('Gemini hearing nothing is 没听清 too', async () => {
   const gemini = fake('gemini', { hear: async () => ({ transcript: '  ', intent: 'to_claude', text: '' }) });
   assert.deepEqual(await make([gemini]).speech.hear(clip(1000)), { status: 'unclear', reason: 'empty', transcript: '' });
+  assert.equal(gemini.calls.hear.length, 1, "the extra try is another provider's, not Gemini's second model");
 });
 
 test('only: uses that provider alone, and neither honours nor starts skip windows', async () => {

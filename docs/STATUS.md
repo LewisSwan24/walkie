@@ -32,6 +32,7 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 - **Gate L** (`tools/gate-l.mjs`): a stand-in S3 and a PC through a deployed relay. No result is recorded.
 - **Gates M and N** (README of the working repo): a whole turn over Wi-Fi, moving between USB and Wi-Fi mid-session, another network, and the standby battery cost. They need the S3, a network and a relay; no result is recorded.
 - **The PC handoff on the watch** (「接上电脑」) and **the conversation page** in a browser: tested on the PC with stand-ins only.
+- **An empty transcript from OpenAI now gets one try on Gemini** (spec §10), the case of the one speech miss above. Tested with stand-ins only; neither provider has been called with it.
 - **The classifier prompt as worded now.** Stage 0 measured it when it called the person "he"; the wording that says "they" has not been run against OpenAI or Gemini.
 
 ## Known problems
@@ -39,7 +40,6 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 - **Frames lost on the link.** About one frame in a thousand of about 1 KB arrives damaged from the S3 to the PC, cause not found; a lost key or approval answer leaves the bridge waiting until the 55 s deny. PC to S3, a burst lost frames until the recording was paced (four frames, then 5 ms).
 - **The USB TX interrupt can drop the tail of a frame** just after the PC opens the port. A fix (a copy of the core's `HWCDC.cpp` that keeps what the FIFO had no room for) exists in the working repo and has not run on the S3, so it is not here yet.
 - **Traditional Chinese** replies show as boxes on the S3: the font holds simplified characters only. A fix that falls back to a traditional font exists in the working repo and has not run on the S3.
-- **An empty transcript from OpenAI ends the turn** without trying Gemini (spec §10), which is how the one speech miss above happened.
 - **Tests that fail now and then**, not fixed yet:
   - `bridge/test/claude/manager-real.test.js`, "stop kills the process in the middle of a long tool…": failed once in CI (Windows runner) with the session id `null`. Making the first `claude` exit at once fails it the same way, so the first process most likely died before it answered; locally it has not failed in 8 rounds of two full suites at once. The test now checks that the first turn was answered and, when it was not, says the failure and notice events and the exit code.
   - `bridge/test/main.test.js`, "a denial with a spoken reason gives the reason to the approvals…": timed out once (20 s) locally, with two full suites running at once. Cause not looked into yet.
