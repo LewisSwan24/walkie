@@ -182,13 +182,21 @@ export function parseHello(p) {
   };
 }
 
+// `creditTotal`, and `total` in CREDIT: all the credit granted since the HELLO. Firmware from before them leaves them out.
 export function parsePong(p) {
   if (p.length < 16) return null;
-  return { token: p.readUInt32LE(0), uptimeMs: p.readUInt32LE(4), badChunks: p.readUInt32LE(8), seqGaps: p.readUInt32LE(12) };
+  const pong = { token: p.readUInt32LE(0), uptimeMs: p.readUInt32LE(4), badChunks: p.readUInt32LE(8), seqGaps: p.readUInt32LE(12) };
+  return p.length < 20 ? pong : { ...pong, creditTotal: p.readUInt32LE(16) };
 }
 
 export function parseCredit(p) {
-  return p.length < 4 ? null : { bytes: p.readUInt32LE(0) };
+  if (p.length < 4) return null;
+  return p.length < 8 ? { bytes: p.readUInt32LE(0) } : { bytes: p.readUInt32LE(0), total: p.readUInt32LE(4) };
+}
+
+// TAKE_END (S3 to PC): the seq and the flags of the AUDIO_UP frame that ended a take, in case that frame was lost.
+export function parseTakeEnd(p) {
+  return p.length < 3 ? null : { seq: p.readUInt16LE(0), flags: p[2] };
 }
 
 export function parsePlayed(p) {

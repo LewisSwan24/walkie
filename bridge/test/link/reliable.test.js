@@ -2,9 +2,11 @@
 // cable that loses, damages, repeats and reorders frames (test/helpers/faults.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { TakeCollector } from '../../src/audio/takes.js';
+import { CreditGate } from '../../src/link/credits.js';
 import { Link } from '../../src/link/link.js';
 import { FrameDecoder } from '../../src/link/decoder.js';
-import { TYPE, encodeFrame } from '../../src/link/frame.js';
+import { FLAG, TYPE, encodeFrame } from '../../src/link/frame.js';
 import { CMD, UI_STATE, approvalReqPayload, helloPayload, parseApprovalRes, uiPayload } from '../../src/link/messages.js';
 import { GIVE_UP_MS, ReliableReceiver, ReliableSender } from '../../src/link/reliable.js';
 import { FakeS3, until } from '../helpers/fake-s3.js';
@@ -75,9 +77,9 @@ test('the receiver takes a number once, refuses an older one, goes on past the e
 
 // ---- the Link and the stand-in S3
 
-async function connect(t, { reliable = true, master = KEY, faults = {}, relay = false } = {}) {
+async function connect(t, { reliable = true, master = KEY, faults = {}, relay = false, clock = {} } = {}) {
   const s3 = new FakeS3({ proto: 2, master, reliable });
-  const cable = faultyPort(s3, faults);
+  const cable = Object.assign(faultyPort(s3, faults), clock);
   const relayed = relay ? await relayedS3(t, cable, { master }) : null;
   const link = new Link({ openPort: relayed?.openPort ?? (async () => cable), master });
   const got = [];
@@ -124,6 +126,8 @@ test('with one frame in fifty lost, every key press and approval answer arrives 
   const { pressed, slowest } = await pressMany(w, 500);
   assert.ok(w.cable.counts.lose >= 10, `frames were lost: ${JSON.stringify(w.cable.counts)}`);
   assert.deepEqual(w.got, pressed);
+  assert.equal(w.link.messages.taken, 500);
+  assert.ok(w.link.messages.repeats > 0, 'some came twice, because their ACK was lost');
   assert.ok(slowest < 3000, `the slowest took ${Math.round(slowest)} ms; the deny comes at ${APPROVAL_DENY_MS}`);
   assert.deepEqual(w.seen.down, []);
   t.diagnostic(`${JSON.stringify(w.cable.counts)}, slowest ${Math.round(slowest)} ms`);
@@ -264,4 +268,86 @@ test('STOP_AUDIO is not sent again once its reply is over, so it cannot cut the 
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(stops, sent);
   assert.equal(w.s3.frames(TYPE.CMD).filter((f) => f.payload[0] === CMD.STOP_AUDIO).length, 0);
+});
+
+// ---- the end of a recording, and the credit for a reply
+
+const takeOf = (frames) => Buffer.alloc(640 * frames, 1);
+const lostTimes = (n, is) => ({ fate: (dir, f) => (is(dir, f) && n-- > 0 ? 'lose' : 'pass') });
+const isEos = (dir, f) => dir === 'up' && f.type === TYPE.AUDIO_UP && (f.flags & FLAG.EOS) !== 0;
+
+function takes(link) {
+  const collector = new TakeCollector();
+  const got = [];
+  link.on('audio-up', (f) => {
+    const pcm = collector.push(f);
+    if (pcm) got.push({ bytes: pcm.length, reason: collector.lastReason });
+  });
+  return got;
+}
+
+for (const reason of [false, true]) {
+  test(`a take whose last frame is lost still ends, ${reason ? 'as the reason for a denial' : 'without its last 20 ms'}`, async (t) => {
+    const w = await connect(t, { faults: lostTimes(1, isEos) });
+    const got = takes(w.link);
+    w.s3.take(takeOf(10), { reason });
+    await until(() => got.length === 1, 'the take', 400);
+    assert.deepEqual(got, [{ bytes: 640 * 9, reason }]);
+  });
+}
+
+test('a take whose last frame arrives ends once, and a TAKE_END that comes late does not cut the take after it', async (t) => {
+  const w = await connect(t, { faults: lostTimes(1, (dir, f) => dir === 'up' && f.type === TYPE.RELIABLE) });
+  const got = takes(w.link);
+  w.s3.take(takeOf(10)); // its TAKE_END is lost, and comes again 200 ms later
+  assert.equal(got.length, 1);
+  w.s3.feed(TYPE.AUDIO_UP, takeOf(1)); // the next take has begun by then
+  await until(() => w.s3.out.length > 0 && w.cable.counts.lose === 1, 'the loss');
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(got.length, 1, 'the open take was not ended');
+  w.s3.take(takeOf(2));
+  assert.deepEqual(got.map((x) => x.bytes), [6400, 640 * 3]);
+});
+
+const isCredit = (dir, f) => dir === 'up' && f.type === TYPE.CREDIT;
+
+test('the first CREDIT lost: the reply plays all the same', async (t) => {
+  const w = await connect(t, { faults: lostTimes(1, isCredit) });
+  const played = await w.link.playAudio(Buffer.alloc(960 * 10));
+  assert.equal(played.bytes, 9600);
+  assert.deepEqual(w.seen.down, []);
+});
+
+test('every fifth CREDIT lost: a long reply does not run out of credit, and the window is whole afterwards', async (t) => {
+  let n = 0;
+  const w = await connect(t, { faults: { fate: (dir, f) => (isCredit(dir, f) && ++n % 5 === 0 ? 'lose' : 'pass') } });
+  const played = await w.link.playAudio(Buffer.alloc(960 * 300));
+  assert.equal(played.bytes, 960 * 300);
+  await until(() => w.link.credit === 12288, 'the whole window', 1500);
+  assert.deepEqual(w.seen.down, []);
+});
+
+test('every CREDIT lost, with a PING only every 10 s: the bridge asks for a PONG while it waits, and that carries the total', async (t) => {
+  const w = await connect(t, { clock: { pingEveryMs: 10_000, pongTimeoutMs: 20_000 }, faults: { fate: (dir, f) => (isCredit(dir, f) ? 'lose' : 'pass') } });
+  const at = performance.now();
+  const played = await w.link.playAudio(Buffer.alloc(960 * 36)); // three windows
+  assert.equal(played.bytes, 960 * 36);
+  assert.ok(performance.now() - at < 3000, `${Math.round(performance.now() - at)} ms`);
+  assert.deepEqual(w.seen.down, []);
+});
+
+test('CREDIT totals: one repeated or out of order grants nothing twice, and the total may pass 2^32', () => {
+  const c = new CreditGate();
+  c.upTo(1000);
+  c.upTo(3000); // the one in between was lost
+  c.upTo(2000); // here it is, late
+  c.upTo(3000);
+  assert.equal(c.available, 3000);
+  c.reset();
+  assert.equal(c.available, 0);
+  c.upTo(500);
+  assert.equal(c.available, 500, 'counted from 0 again after a HELLO');
+  const wrap = new CreditGate();
+  for (const total of [0x7fffffff, 0xfffffff0, 16]) wrap.upTo(total);
+  assert.equal(wrap.available, 2 ** 32 + 16);
 });

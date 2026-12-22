@@ -212,8 +212,8 @@ void onFrame(const proto::Frame& raw, uint8_t transport) {
       uint32_t token;
       if (!proto::parsePing(f.payload, f.len, token)) return;
       uint32_t now = millis();
-      uint8_t p[16];
-      size_t n = proto::buildPong(token, now, decoder.bad(), g_status.rxGaps, p, sizeof p);
+      uint8_t p[20];
+      size_t n = proto::buildPong(token, now, decoder.bad(), g_status.rxGaps, handlers.creditTotal ? handlers.creditTotal() : 0, p, sizeof p);
       send(proto::T_PONG, 0, p, (uint16_t)n);
       return;
     }
@@ -337,6 +337,16 @@ bool send(uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
       if (!kept) g_status.txDropped++;
       return kept;
     }
+  }
+  if (txRing && type == proto::T_AUDIO_UP && (flags & proto::F_EOS)) {
+    xSemaphoreTake(txLock, portMAX_DELAY);
+    uint16_t seq = txSeq;  // the one this frame goes out under
+    bool ok = sendLocked(ACTIVE, type, flags, payload, len);
+    uint8_t p[3];
+    size_t n = proto::buildTakeEnd(seq, flags, p, sizeof p);
+    if (relTx.on() && relTx.push(proto::T_TAKE_END, p, n)) pumpLocked();
+    xSemaphoreGive(txLock);
+    return ok;
   }
   return sendVia(ACTIVE, type, flags, payload, len);
 }

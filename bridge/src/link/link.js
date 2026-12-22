@@ -11,7 +11,7 @@ import { MUST_ARRIVE, ReliableReceiver, ReliableSender } from './reliable.js';
 import { MAX_PLAIN, Session } from './session.js';
 import {
   CMD, RELIABLE_HEAD, TEST_OP, ackPayload, cmdPayload, helloPayload, parseAck, parseCredit, parseHello, parsePlayed, parsePong,
-  parseReliable, pingPayload, reliablePayload, testPayload,
+  parseReliable, parseTakeEnd, pingPayload, reliablePayload, testPayload,
 } from './messages.js';
 
 const DOWN_FRAME = 960; // 20 ms at 24 kHz
@@ -22,6 +22,7 @@ const PONG_TIMEOUT_MS = 3000;
 const clockOf = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
 const PLAYED_GRACE_MS = 10_000;
 const CREDIT_STALL_MS = 5000;
+const CREDIT_ASK_MS = 500; // waiting this long for credit: a PING, whose PONG says how much there should be
 const PROOF_WAIT_MS = 3000; // a sealed HELLO answer that has not been proved by a frame that opens by now means the keys differ
 const REFUSALS_IN_A_ROW = 8;
 const NOT_PAIRED = 'walkie is not paired with this PC (or was reset): connect it with the USB cable and run `walkie pair`';
@@ -73,6 +74,8 @@ export class Link extends EventEmitter {
   #reliable = false; // the walkie said it takes RELIABLE frames
   #out = new ReliableSender({ transmit: (m) => this.#write(TYPE.RELIABLE, reliablePayload(m)), onGiveUp: (m) => this.#gaveUp(m) });
   #in = new ReliableReceiver();
+  #takeSeq = null; // the last AUDIO_UP frame of a take that has not ended yet
+  #takeEnded = null; // the last frame of a take that TAKE_END ended before it came
   badAudioFrames = 0; // AUDIO_UP frames dropped for not decoding
 
   // `master`: the 32-byte pairing key. With one, the link talks only sealed (protocol/frames.md, "Sealed frames"); without one it
@@ -107,6 +110,11 @@ export class Link extends EventEmitter {
   }
   get badChunks() {
     return this.#decoder.bad;
+  }
+  // The messages that must arrive, since this link was made: how many walkie confirmed and how many copies that took, how many came from it
+  // and how many of those came again. All 0 with firmware from before them.
+  get messages() {
+    return { confirmed: this.#out.confirmed, again: this.#out.again, taken: this.#in.taken, repeats: this.#in.repeats };
   }
 
   async start() {
@@ -236,12 +244,14 @@ export class Link extends EventEmitter {
         const last = done && carry.length <= DOWN_FRAME;
         const n = last ? carry.length - (carry.length % 2) : DOWN_FRAME; // a dangling odd byte at the very end is dropped
         const stall = setTimeout(() => this.#lost('credit stalled for 5 s'), CREDIT_STALL_MS);
+        const ask = this.#reliable ? setInterval(() => this.#sendPing(), CREDIT_ASK_MS) : null;
         try {
           await this.#credits.acquire(n, stop.signal);
         } catch {
           break;
         } finally {
           clearTimeout(stall);
+          clearInterval(ask);
         }
         const chunk = carry.subarray(0, n);
         let payload = chunk;
@@ -347,6 +357,8 @@ export class Link extends EventEmitter {
     this.#out.reset();
     this.#in.reset();
     this.#reliable = false;
+    this.#takeSeq = null;
+    this.#takeEnded = null;
     this.#session = null;
     this.#pending = false;
     this.#warned = false;
@@ -416,11 +428,18 @@ export class Link extends EventEmitter {
         break;
       case TYPE.CREDIT: {
         const c = parseCredit(f.payload);
-        if (c) this.#credits.grant(c.bytes);
+        if (c?.total !== undefined) this.#credits.upTo(c.total);
+        else if (c) this.#credits.grant(c.bytes);
         break;
       }
       case TYPE.AUDIO_UP:
+        if (f.seq === this.#takeEnded) break; // it was overtaken, and its take has ended
+        this.#takeSeq = f.flags & FLAG.EOS ? null : f.seq;
+        this.#takeEnded = null;
         this.#onAudioUp(f);
+        break;
+      case TYPE.TAKE_END:
+        this.#onTakeEnd(parseTakeEnd(f.payload));
         break;
       case TYPE.PLAYED: {
         const p = parsePlayed(f.payload);
@@ -433,6 +452,17 @@ export class Link extends EventEmitter {
       default:
         this.emit('frame', f);
     }
+  }
+
+  // The last frame of the take that is open was lost: listeners get an empty one in its place. When it did arrive there is no open take, or
+  // the open one is a later one, which began after that frame.
+  #onTakeEnd(end) {
+    if (!end || this.#takeSeq === null) return;
+    const ahead = (end.seq - this.#takeSeq) & 0xffff;
+    if (ahead === 0 || ahead >= 0x8000) return;
+    this.#takeSeq = null;
+    this.#takeEnded = end.seq;
+    this.#onAudioUp({ type: TYPE.AUDIO_UP, flags: FLAG.EOS | (end.flags & FLAG.REASON), seq: end.seq, payload: Buffer.alloc(0) });
   }
 
   // Listeners get PCM16 whatever the walkie sent. A frame that does not decode is dropped and counted, and said once.
@@ -550,6 +580,7 @@ export class Link extends EventEmitter {
   #onPong(p) {
     if (!p) return;
     this.#lastPong = Date.now();
+    if (p.creditTotal !== undefined) this.#credits.upTo(p.creditTotal);
     const sent = this.#pingSent.get(p.token);
     this.#pingSent.delete(p.token);
     this.emit('pong', { ...p, rttMs: sent === undefined ? null : Date.now() - sent });

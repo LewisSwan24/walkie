@@ -5,7 +5,7 @@ import {
   CMD, helloPayload, pingPayload, cmdPayload, testPayload,
   uiPayload, approvalReqPayload, testKeysPayload, testMicSourcePayload, testMicPcmPayload, testSnapPayload, testSelftestPayload,
   parseHello, parsePong, parseCredit, parsePlayed, parseButton, parseApprovalRes, parseSnapChunk,
-  reliablePayload, parseReliable, ackPayload, parseAck,
+  reliablePayload, parseReliable, ackPayload, parseAck, parseTakeEnd,
   parseUi, parseApprovalReq, parseTestKeys, pairSetPayload, pairForgetPayload, parsePairReply, PAIR_OP,
 } from '../../src/link/messages.js';
 import { patternBytes } from '../../src/link/pattern.js';
@@ -44,7 +44,10 @@ const parse = {
   pair_ok_set: parsePairReply,
   pair_denied_forget: parsePairReply,
   pong: parsePong,
+  pong_total: parsePong,
   credit: parseCredit,
+  credit_total: parseCredit,
+  take_end_reason: parseTakeEnd,
   played: parsePlayed,
   button_cancel: parseButton,
   button_stop: parseButton,

@@ -346,12 +346,45 @@
    }
   },
   {
+   "name": "pong_total",
+   "type": 3,
+   "dir": "up",
+   "hex": "7856341288130000010000000200000080370000",
+   "fields": {
+    "token": 305419896,
+    "uptimeMs": 5000,
+    "badChunks": 1,
+    "seqGaps": 2,
+    "creditTotal": 14208
+   }
+  },
+  {
    "name": "credit",
    "type": 18,
    "dir": "up",
    "hex": "00300000",
    "fields": {
     "bytes": 12288
+   }
+  },
+  {
+   "name": "credit_total",
+   "type": 18,
+   "dir": "up",
+   "hex": "8007000080370000",
+   "fields": {
+    "bytes": 1920,
+    "total": 14208
+   }
+  },
+  {
+   "name": "take_end_reason",
+   "type": 20,
+   "dir": "up",
+   "hex": "feff09",
+   "fields": {
+    "seq": 65534,
+    "flags": 9
    }
   },
   {

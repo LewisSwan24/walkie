@@ -11,6 +11,7 @@ export const TYPE = Object.freeze({
   AUDIO_DOWN: 0x11,
   CREDIT: 0x12,
   PLAYED: 0x13,
+  TAKE_END: 0x14,
   UI: 0x20,
   BUTTON: 0x21,
   APPROVAL_REQ: 0x22,

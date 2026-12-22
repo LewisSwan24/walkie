@@ -10,10 +10,12 @@ export const GIVE_UP_MS = 5000;
 
 export const MUST_ARRIVE = Object.freeze({
   down: new Set([TYPE.UI, TYPE.APPROVAL_REQ, TYPE.CMD]),
-  up: new Set([TYPE.BUTTON, TYPE.APPROVAL_RES, TYPE.PLAYED]),
+  up: new Set([TYPE.BUTTON, TYPE.APPROVAL_RES, TYPE.PLAYED, TYPE.TAKE_END]),
 });
 
 export class ReliableSender {
+  confirmed = 0; // messages the other end said ACK to
+  again = 0; // copies sent after the first
   #transmit;
   #onGiveUp;
   #queue = []; // the first one is on its way, the others wait for its ACK
@@ -40,6 +42,7 @@ export class ReliableSender {
 
   ack(num) {
     if (this.#queue.length === 0 || this.#queue[0].num !== num) return; // an ACK for one that is settled already
+    this.confirmed++;
     this.#queue.shift();
     this.#start();
   }
@@ -75,6 +78,7 @@ export class ReliableSender {
 
   #again() {
     if (Date.now() - this.#since < GIVE_UP_MS) {
+      this.again++;
       this.#send();
       return;
     }
@@ -86,15 +90,21 @@ export class ReliableSender {
 
 // Tells a new message from one that was sent again because its ACK was lost.
 export class ReliableReceiver {
+  taken = 0;
+  repeats = 0; // copies of messages that had been taken
   #last = null;
 
   // True once for each message; every RELIABLE frame is answered with an ACK, whatever this says.
   take(num) {
     if (this.#last !== null) {
       const ahead = (num - this.#last) & 0xffff;
-      if (ahead === 0 || ahead >= 0x8000) return false;
+      if (ahead === 0 || ahead >= 0x8000) {
+        this.repeats++;
+        return false;
+      }
     }
     this.#last = num;
+    this.taken++;
     return true;
   }
 

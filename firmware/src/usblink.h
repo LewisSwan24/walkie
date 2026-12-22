@@ -16,12 +16,14 @@ struct Handlers {
   bool (*onUi)(const uint8_t* payload, size_t len);
   bool (*onApprovalReq)(const uint8_t* payload, size_t len);
   void (*onPairRequest)(uint8_t op);                          // PAIR SET or FORGET (proto::PAIR_*): show it; answer with pairAnswer()
+  uint32_t (*creditTotal)();                                // the credit granted since the HELLO, for PONG
   void (*idle)();                                           // at least once a millisecond
   uint32_t ringBytes;                                       // reported in HELLO
 };
 
 void begin(const Handlers& h);
 // Queues one frame for the transport in use and never blocks. False when the queue is full: the frame is dropped and counted.
+// With such a bridge the last AUDIO_UP frame of a take is followed by a TAKE_END that names it, in case it is lost.
 // BUTTON, APPROVAL_RES and PLAYED must arrive (proto/reliable.h): with a bridge that confirms them, true means that the message is kept
 // and sent again until it is confirmed, or for 5 s.
 bool send(uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len);

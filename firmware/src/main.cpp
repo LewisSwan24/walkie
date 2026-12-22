@@ -255,6 +255,7 @@ void setup() {
   h.onUi = onUiFrame;
   h.onApprovalReq = onApprovalFrame;
   h.onPairRequest = onPairRequest;
+  h.creditTotal = audio::creditTotal;
   h.idle = audio::rxIdle;
   h.ringBytes = audioOk ? audio::RING_BYTES : 0;
   netconf::begin();  // before the link: a NET frame may be the first thing it hears

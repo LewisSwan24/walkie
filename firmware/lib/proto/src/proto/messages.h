@@ -74,8 +74,11 @@ size_t buildPairReply(uint8_t op, uint8_t answered, uint8_t* out, size_t cap);
 size_t buildNetOk(uint8_t answered, uint8_t* out, size_t cap);
 size_t buildNetErr(uint8_t answered, uint8_t reason, uint8_t* out, size_t cap);
 size_t buildNetList(const Text* ssids, size_t count, Text host, uint8_t* out, size_t cap);
-size_t buildPong(uint32_t token, uint32_t uptimeMs, uint32_t badChunks, uint32_t seqGaps, uint8_t* out, size_t cap);
-size_t buildCredit(uint32_t bytes, uint8_t* out, size_t cap);
+// creditTotal, and total: all the credit granted since the HELLO (credit.h). A bridge from before them reads what comes before.
+size_t buildPong(uint32_t token, uint32_t uptimeMs, uint32_t badChunks, uint32_t seqGaps, uint32_t creditTotal, uint8_t* out, size_t cap);
+size_t buildCredit(uint32_t bytes, uint32_t total, uint8_t* out, size_t cap);
+// seq and flags of the AUDIO_UP frame that ended a take.
+size_t buildTakeEnd(uint16_t seq, uint8_t flags, uint8_t* out, size_t cap);
 size_t buildPlayed(const Played& p, uint8_t* out, size_t cap);
 size_t buildButton(uint8_t event, uint8_t* out, size_t cap);
 size_t buildApprovalRes(uint16_t id, bool allow, bool reasonFollows, uint8_t* out, size_t cap);

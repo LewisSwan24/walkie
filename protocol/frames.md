@@ -58,11 +58,12 @@ A receiver decodes an audio frame by its codec flag, so nothing is negotiated. `
 |---|---|---|---|
 | 0x01 | HELLO | both | see HELLO |
 | 0x02 | PING | PC to S3 | u32 token |
-| 0x03 | PONG | S3 to PC | u32 token, u32 uptime_ms, u32 bad_chunks, u32 seq_gaps |
+| 0x03 | PONG | S3 to PC | u32 token, u32 uptime_ms, u32 bad_chunks, u32 seq_gaps, u32 credit_total (see Credit) |
 | 0x10 | AUDIO_UP | S3 to PC | PCM16 at 16 kHz: 640 bytes (20 ms) per frame |
 | 0x11 | AUDIO_DOWN | PC to S3 | PCM16 at 24 kHz: at most 960 bytes (20 ms) per frame, even length |
-| 0x12 | CREDIT | S3 to PC | u32 bytes |
+| 0x12 | CREDIT | S3 to PC | u32 bytes, u32 total |
 | 0x13 | PLAYED | S3 to PC | u32 bytes, u32 crc32, u32 underruns, u32 max_fill, u8 reason |
+| 0x14 | TAKE_END | S3 to PC | u16 seq, u8 flags: only inside RELIABLE, see Audio streams |
 | 0x20 | UI | PC to S3 | u8 state, then fields: see UI |
 | 0x21 | BUTTON | S3 to PC | u8 event: see BUTTON |
 | 0x22 | APPROVAL_REQ | PC to S3 | u16 id, u8 tool_len, tool, preview: see APPROVAL |
@@ -100,8 +101,9 @@ A frame can be lost on the way. For most types that is harmless or already dealt
 | BUTTON, CMD | a key press or a command that nobody repeats |
 | UI | the screen stays wrong until the next change |
 | PLAYED | the next reply waits for it |
+| TAKE_END | a recording that does not end is thrown away |
 
-Everything else goes out once, as before: a lost AUDIO frame costs 20 ms, or the take when it was the last one; PING and HELLO repeat by themselves; `walkie pair` asks again; a NET command reports that no answer came; SNAP is asked for again; LOG is for people. CREDIT is not covered: a lost one makes the window smaller until the next HELLO.
+Everything else goes out once, as before: a lost AUDIO frame costs 20 ms; PING and HELLO repeat by themselves; `walkie pair` asks again; a NET command reports that no answer came; SNAP is asked for again; LOG is for people. CREDIT repairs itself with the total it carries. One gap is left: the S3 counts an AUDIO_DOWN frame that is lost as still on its way, which makes the window smaller until the next HELLO.
 
 - **Who may send it.** Only an end whose peer said in its HELLO that it takes RELIABLE frames. Without that the same messages go in plain frames of their own type, as in every version before, and both ends always accept those. RELIABLE is a type of its own and not a flag, so an end that does not know it ignores it instead of misreading it.
 - **Sending.** Each end numbers its messages, going up by 1 and wrapping at 65536. One message is on its way at a time and the others wait, so they arrive in the order they were sent; that matters because a UI frame ends an approval. It is sent again 200 ms after the first copy, then after 400, 800 and every 1000 ms. After 5 s it is given up, which is logged, and the next one has its turn.
@@ -127,12 +129,14 @@ PAIR, type 0x32, is never sealed, in either direction. Its payload is `u8 op`, t
 
 - The PC sends AUDIO_DOWN payload only against credit. Its credit starts at 0, returns to 0 at every S3 HELLO, grows by each CREDIT, and shrinks by each AUDIO_DOWN payload it sends. It sends a frame only when the frame's whole payload is covered.
 - The S3 grants no more than it has room for. Credit it has granted but not yet received never exceeds the free space in its playback ring, nor a window of 12,288 bytes. The window is what protects the S3's 16,384-byte USB receive queue, which drops bytes when it is full. The S3 grants in steps of at least 1,920 bytes, grants nothing while it is emptying its ring after a stop, and counts AUDIO_DOWN bytes it discards as received.
+- `total` in CREDIT, and `credit_total` in PONG, is all the credit granted since the HELLO, modulo 2^32. A PC that knows it takes the difference from the last total it saw instead of `bytes`, so the next CREDIT or PONG makes up for any that were lost, and one that was overtaken grants nothing twice. While the PC has waited 500 ms for credit it sends a PING every 500 ms, for the PONG. Firmware from before the totals sends only the first field of CREDIT and the first four of PONG; a bridge from before them reads no further than those.
 - The PC sends AUDIO_DOWN frames of 960 bytes except the last frame of a reply, and never a non-final frame under 320 bytes. Credit counts payload bytes, but the 16,384-byte receive queue fills with wire bytes, at least 11 bytes of overhead per frame (the 8-byte envelope around the payload, one COBS byte and two delimiters), so a full 12,288-byte window spent on tiny frames could overflow it.
 - The other frame types are small and are not counted.
 
 ### Audio streams
 
 - A stream is a run of frames of one type that ends with an EOS frame (an AUDIO_UP take that is a reason has REASON on that frame too). AUDIO_UP: one take per hold of the talk key, or per TEST UP_PATTERN. AUDIO_DOWN: one spoken reply.
+- The last frame of a take may be the one that is lost. With a PC that takes RELIABLE frames, the S3 follows it with a TAKE_END, in a RELIABLE frame, that holds its seq and its flags. When the take is still open and that seq is ahead of the last AUDIO_UP frame the PC has, the PC ends the take there, with those flags; otherwise the frame did arrive, or the open take is a later one, and the PC ignores it. What was lost is at most 20 ms of sound.
 - The S3 starts playing a reply once 300 ms (14,400 bytes) is buffered or its EOS has arrived. If the ring runs dry before the EOS, that is an underrun, and it buffers 300 ms again before going on. Once the reply has played to the end, it sends PLAYED with reason 0.
 - One reply at a time: the PC starts the next AUDIO_DOWN stream only after the PLAYED that ended the previous one.
 - Stopping. On STOP_AUDIO, or on its own when the talk key is pressed during a reply, the S3 cuts the speaker and empties its ring. If a reply had started (audio buffered or playing, or frames still arriving), it sends PLAYED with reason 1; if nothing had started, it sends nothing. If frames of that reply were still arriving, it discards AUDIO_DOWN until the reply's EOS.

@@ -2,7 +2,7 @@
 #include <string.h>
 
 namespace proto {
-bool mustArriveUp(uint8_t type) { return type == T_BUTTON || type == T_APPROVAL_RES || type == T_PLAYED; }
+bool mustArriveUp(uint8_t type) { return type == T_BUTTON || type == T_APPROVAL_RES || type == T_PLAYED || type == T_TAKE_END; }
 bool mustArriveDown(uint8_t type) { return type == T_UI || type == T_APPROVAL_REQ || type == T_CMD; }
 
 size_t buildReliable(const ReliableMsg& m, uint8_t* out, size_t cap) {
