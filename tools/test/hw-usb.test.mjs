@@ -35,6 +35,7 @@ function standIn(t, { answers = [], port = 'COM8', found = port, free = true, bu
   const flashed = []; // what each esptool write put where, in order
   const reads = [];
   const asked = [];
+  const shown = []; // what ran with its output on the screen
   const lines = [];
   let onS3 = 'before';
   const deps = {
@@ -84,6 +85,10 @@ function standIn(t, { answers = [], port = 'COM8', found = port, free = true, bu
       }
       return { status: 99, out: `the stand-in does not know ${cmd} ${args.join(' ')}` };
     },
+    runShown: async (cmd, args) => {
+      shown.push(path.basename(args[0]));
+      return deps.run(cmd, args);
+    },
     ask: async (q) => {
       asked.push(q);
       return answers.shift() ?? '';
@@ -119,7 +124,7 @@ function standIn(t, { answers = [], port = 'COM8', found = port, free = true, bu
     sleep: async () => {},
   };
   const go = (extra = {}) => runUsbAcceptance({ root, port, builds: [{ label: 'main', ref: 'origin/main' }, { label: 'test', ref: 'fw-pr10' }], evidence, deps, ...extra });
-  return { root, evidence, deps, go, ran, flashed, reads, asked, lines, get onS3() { return onS3; } };
+  return { root, evidence, deps, go, ran, shown, flashed, reads, asked, lines, get onS3() { return onS3; } };
 }
 
 test('a whole run: both builds, a copy of what the S3 held, a yes before each flash, the checks, and the fix compared with main', async (t) => {
@@ -243,6 +248,7 @@ test('gates: only when asked, H on both builds, P5 on the one under test after t
   const summary = await s.go({ gateH: true, gateP5: true });
   assert.deepEqual(summary.checks.filter((c) => /gate/.test(c.name)).map((c) => [c.build, c.name, c.ok]), [
     ['main', 'gate H', true], ['test', 'gate H', true], ['test', 'gate H went over the new messages', true], ['test', 'gate P5', true], ['test', 'gate P5 went over the new messages', true]]);
+  assert.deepEqual(s.shown, ['gate-h.mjs', 'gate-h.mjs', 'gate-p5.mjs'], 'the person sees which key to press');
   assert.deepEqual([s.asked.length, s.asked.filter((q) => /Gate P5 needs two key presses/.test(q)).length], [4, 1]);
   assert.equal(summary.verdict, 'PASS');
 });
