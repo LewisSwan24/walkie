@@ -47,3 +47,5 @@ While the bridge runs, `http://127.0.0.1:8787/` shows the watch's conversation l
 ## License
 
 MIT, see [`LICENSE`](LICENSE).
+
+One file is not MIT: `firmware/src/HWCDC.cpp` is a changed copy of `cores/esp32/HWCDC.cpp` from Espressif's Arduino core for ESP32, version 2.0.17. It keeps Espressif's Apache 2.0 license, whose text is in [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt), and its header says what was changed.

@@ -1,6 +1,7 @@
 // screen.h: draws a ui::View on the 240x135 display through an off-screen canvas, and can send that canvas to the PC (TEST
 // SNAP). The layout is a 16-pixel header, six 16-pixel lines of body and a 16-pixel hint line; efontCN_16 draws 8 pixels
-// to an ASCII character and 16 to a Chinese one, so a line is 30 cells (ui/text.h).
+// to an ASCII character and 16 to a Chinese one, so a line is 30 cells (ui/text.h). A traditional character it lacks is
+// drawn with efontTW_16, which has the same widths.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

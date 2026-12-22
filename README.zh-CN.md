@@ -50,3 +50,5 @@ S3 上同时装着 On The Beat 的手环固件。On The Beat 占第一个分区�
 ## 许可证
 
 MIT，见 [`LICENSE`](LICENSE)。
+
+只有一个文件例外：`firmware/src/HWCDC.cpp` 改自 Espressif 的 Arduino core for ESP32 2.0.17 里的 `cores/esp32/HWCDC.cpp`。这个文件沿用 Espressif 的 Apache 2.0 许可证，全文见 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)。改了哪些地方，写在文件开头。

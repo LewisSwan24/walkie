@@ -216,3 +216,41 @@ TEST(cellsMeasuresAStringInCells) {
   CHECK(ui::cells("abcdef", 3) == 3, "only the first n bytes");
   CHECK(ui::cells("\xE5\xA5\xBD", 2) == 4, "a character that n cuts is not read past n: its two bytes are bad ones");
 }
+
+namespace {
+// Stands in for "efontCN_16 has it": 這 (U+9019) and 個 (U+500B) are the traditional characters it lacks.
+bool notTraditional(uint32_t cp) { return cp != 0x9019 && cp != 0x500B; }
+
+// The text cut into the runs fontRun() finds, each as "1:" or "2:" (which font) and its bytes, joined with '|'.
+std::string runs(const std::string& text) {
+  std::string out;
+  for (size_t i = 0; i < text.size();) {
+    bool first = false;
+    size_t n = ui::fontRun(text.data() + i, text.size() - i, notTraditional, first);
+    if (n == 0) return out + "|STUCK";
+    if (!out.empty()) out += '|';
+    out += (first ? "1:" : "2:") + text.substr(i, n);
+    i += n;
+  }
+  return out;
+}
+const std::string ZHE = "\xE9\x80\x99", GE = "\xE5\x80\x8B", SHI = "\xE6\x98\xAF";  // 這 個 是
+}  // namespace
+
+TEST(fontRunKeepsTextTheFirstFontHasInOneRun) {
+  bool first = false;
+  CHECK(ui::fontRun("", 0, notTraditional, first) == 0, "empty text has no run");
+  CHECK(runs("ab " + SHI + "c") == "1:ab " + SHI + "c", "ASCII and simplified Chinese are one run of the first font");
+}
+
+TEST(fontRunSplitsWhereTheFontChanges) {
+  CHECK(runs("ab" + ZHE + "c") == "1:ab|2:" + ZHE + "|1:c", "a traditional character between two ASCII runs");
+  CHECK(runs(ZHE + GE + SHI) == "2:" + ZHE + GE + "|1:" + SHI, "two traditional characters in a row are one run");
+  CHECK(runs(GE) == "2:" + GE, "text that is all second font");
+}
+
+TEST(fontRunGivesAMalformedByteToTheFirstFont) {
+  CHECK(runs(ZHE + "\x80" + GE) == "2:" + ZHE + "|1:\x80|2:" + GE, "a lone continuation byte between two traditional characters");
+  CHECK(runs(std::string("\xE9\x80") + "a") == "1:\xE9\x80" "a", "a cut sequence is two bad bytes, not one character of the second font");
+  CHECK(runs(ZHE.substr(0, 2)) == "1:" + ZHE.substr(0, 2), "and a character that n cuts is not read past n");
+}

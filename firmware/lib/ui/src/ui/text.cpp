@@ -179,3 +179,20 @@ size_t clip(const char* text, size_t n, uint8_t cells, char* dst, size_t cap) {
 }
 
 }  // namespace ui
+
+namespace ui {
+size_t fontRun(const char* text, size_t n, InFirstFont inFirst, bool& first) {
+  const uint8_t* t = (const uint8_t*)text;
+  size_t i = 0;
+  while (i < n) {
+    uint32_t cp = 0;
+    size_t len = decode(t + i, n - i, cp);
+    bool mine = len == 0 || inFirst(cp);  // a malformed byte is drawn by the first font, as a box
+    if (len == 0) len = 1;
+    if (i == 0) first = mine;
+    else if (mine != first) break;
+    i += len;
+  }
+  return i;
+}
+}  // namespace ui
