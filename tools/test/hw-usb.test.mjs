@@ -23,7 +23,7 @@ const said = (file) => {
 // The stand-in. `answers` are what the person types, in order. `cut` is how many opens of the
 // port have a frame cut short on each build; `fixes` is which fixes each build's checkout holds; `drops` replaces parts of what the check with
 // dropped frames finds; `gates` replaces what a gate prints.
-function standIn(t, { answers = [], port = 'COM8', found = port, free = true, buildFails = null, cut = { main: 7, test: 0 }, fixes = { main: [], test: ['tail', 'tw', 'resend'] }, drops = {}, gates = {}, app1Blank = false, layout = null, twSame = false, writeFails = false } = {}) {
+function standIn(t, { answers = [], port = 'COM8', found = port, free = true, buildFails = null, cut = { main: 7, test: 0 }, silent = 0, fixes = { main: [], test: ['tail', 'tw', 'resend'] }, drops = {}, gates = {}, app1Blank = false, layout = null, twSame = false, writeFails = false } = {}) {
   const evidence = mkdtempSync(path.join(tmpdir(), 'walkie-hwusb-'));
   const root = path.join(evidence, 'repo');
   t.after(() => rmSync(evidence, { recursive: true, force: true }));
@@ -71,7 +71,7 @@ function standIn(t, { answers = [], port = 'COM8', found = port, free = true, bu
         }
       }
       const resend = onS3 !== 'before' && fixes[onS3].includes('resend');
-      if (/link-check/.test(args[0]) && what === 'opens') return { status: 0, out: `[link] up\nRESULT ${JSON.stringify({ opens: Number(rest.at(-1)), cut: cut[onS3], damaged: 1, silent: 0 })}\n` };
+      if (/link-check/.test(args[0]) && what === 'opens') return { status: 0, out: `[link] up\nRESULT ${JSON.stringify({ opens: Number(rest.at(-1)), cut: cut[onS3], damaged: 1, silent })}\n` };
       if (/link-check/.test(args[0])) {
         const all = { presses: 40, arrived: 40, missing: 0, twice: 0, wrong: 0, dropped: 30, down: 0, resends: { confirmed: 90, again: 20, taken: 41, repeats: 3 }, ends: 3, credit: 'played' };
         const some = { ...all, arrived: 33, missing: 7, resends: null, ends: null, credit: null };
@@ -162,6 +162,10 @@ test('putting back when app1 held no app: only otadata is written back, so the S
   assert.equal(summary.restored, true);
   assert.deepEqual(s.flashed.at(-1), [['0xe000', 'held 0xe000']]);
   assert.equal(s.onS3, 'before');
+});
+
+test('an S3 that does not answer when the port is opened is a FAIL, though no frame was cut short; one or two in 200 are let pass', async (t) => {
+  for (const [silent, verdict] of [[200, 'FAIL'], [11, 'FAIL'], [2, 'PASS']]) assert.equal((await standIn(t, { answers: ['y', 'y', 'k'], silent }).go()).verdict, verdict, `${silent}`);
 });
 
 test('two counts are only told apart when the difference is too large for chance, either way', () => {

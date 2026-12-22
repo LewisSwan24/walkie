@@ -196,7 +196,7 @@ export async function runUsbAcceptance({ root, port, builds, opens = 200, gateH 
     check(label, 'loopback all', all.status === 0 && /\bPASS\b/.test(all.out));
     log(`${label}: opening the port ${opens} times, about ${Math.ceil((opens * 1.1) / 60)} minutes`);
     build.opens = linkCheck('opens', ['--runs', String(opens)]);
-    check(label, `the port opened ${opens} times`, Boolean(build.opens), build.opens ? `a frame cut short in ${build.opens.cut}, another damaged in ${build.opens.damaged}, no answer in ${build.opens.silent}` : `see ${label}-opens.log`);
+    check(label, `the port opened ${opens} times`, Boolean(build.opens) && build.opens.silent * 20 <= opens, build.opens ? `a frame cut short in ${build.opens.cut}, another damaged in ${build.opens.damaged}, no answer in ${build.opens.silent}` : `see ${label}-opens.log`);
     const snap = path.join(evidence, `tw-${label}.png`);
     const ui = devRun('tw-snap', ['ui', 'reply', TW_TEXT, '--snap', snap]);
     check(label, 'Traditional Chinese screen saved', ui.status === 0 && deps.exists(snap), snap);
