@@ -12,12 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// walkie: a copy of arduino-esp32 2.0.17's cores/esp32/HWCDC.cpp (framework-arduinoespressif32 3.20017.241212), changed in one place.
+// walkie: this is a MODIFIED copy of cores/esp32/HWCDC.cpp from Espressif's Arduino core for ESP32, version 2.0.17
+// (framework-arduinoespressif32 3.20017.241212). It is under the Apache License 2.0 above, not walkie's MIT; the text of the license is
+// in LICENSES/Apache-2.0.txt. Changed by walkie on 4 Oct 2026. Every change is marked "walkie:" and they are, in order:
+//   - the include of proto/fifostash.h and the static tx_stash;
+//   - in the TX interrupt, a first branch that drains tx_stash to the FIFO before anything newer is taken from the ring;
+//   - the write of a chunk from the ring goes through tx_stash.offer(), which keeps what the FIFO had no room for;
+//   - tx_stash is cleared when the host resets the bus.
+// Why (P5-a): the TX interrupt took up to 64 bytes from the ring, wrote them to the USB FIFO and ignored how many the FIFO took, so what
+// did not fit was lost: the tail of a frame now and then, just after the PC opened the port.
 // The linker takes this object, so the core's own HWCDC.o is never pulled from libFrameworkArduino.a. Check it against the core's file
 // whenever the framework changes.
-// The change (P5-a): the TX interrupt took up to 64 bytes from the ring, wrote them to the USB FIFO and ignored how many the FIFO took,
-// so what did not fit was lost: the tail of a frame now and then, just after the PC opened the port. What does not fit now waits in
-// tx_stash (proto/fifostash.h) and goes out first.
 #include "USB.h"
 #if CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32S3
 
@@ -32,7 +37,7 @@
 #include "hal/usb_serial_jtag_ll.h"
 #include "esp_private/startup_internal.h"
 #include "esp_freertos_hooks.h"
-#include "proto/fifostash.h"
+#include "proto/fifostash.h"  // walkie: keeps what the FIFO had no room for
 
 ESP_EVENT_DEFINE_BASE(ARDUINO_HW_CDC_EVENTS);
 
