@@ -33,7 +33,7 @@ export const FIXES = {
 const NOT_IN_BUILD = 'not in this build';
 const readFlash = (addr, size, file) => ['--before', 'default_reset', '--after', 'hard_reset', 'read_flash', `0x${addr.toString(16)}`, `0x${size.toString(16)}`, file];
 
-// deps: run(cmd, args, {cwd}) -> {status, out}; ask(question) -> answer; log(line); findPort() -> path or null; portFree(port) -> bool;
+// deps: run(cmd, args, {cwd}) -> {status, out}; runShown, the same but it shows the output as it comes and resolves with it; ask(question) -> answer; log(line); findPort() -> path or null; portFree(port) -> bool;
 // esptool(port, args) and verifyLayout(port, dir), which throw when they fail; exists(file); read(file); write(file, data);
 // copy(from, to); mkdir(dir); sleep(ms).
 // builds: [{label, ref}], the first is the reference (main), the last the one under test. Resolves with the summary it
@@ -210,8 +210,9 @@ export async function runUsbAcceptance({ root, port, builds, opens = 200, gateH 
     else check(label, FIXES.resend.name, null, `${NOT_IN_BUILD}; ${counted}`);
     build.drops = d;
 
-    const gate = (name, file) => {
-      const r = nodeRun(file, [path.join(dir, 'tools', `${file}.mjs`), '--port', port]);
+    const gate = async (name, file) => {
+      const r = await deps.runShown(node, [path.join(dir, 'tools', `${file}.mjs`), '--port', port], { cwd: dir }); // it says which key to press
+      dump(`${label}-${file}`, r.out);
       const failed = (r.out.match(/^FAIL .*$/gm) ?? [`exit code ${r.status}`]).join(' | ').slice(0, 300);
       const judged = build === summary.builds.at(-1);
       check(label, name, r.status === 0 || (judged ? false : null), r.status === 0 ? '' : failed);
@@ -219,10 +220,10 @@ export async function runUsbAcceptance({ root, port, builds, opens = 200, gateH 
       const n = /^gate \w+ messages.*?: (\d+) confirmed by the S3.*?, (\d+) taken from it/m.exec(r.out);
       check(label, `${name} went over the new messages`, Boolean(n) && Number(n[1]) > 0 && Number(n[2]) > 0, n ? `${n[1]} confirmed by the S3, ${n[2]} taken from it` : 'the gate did not say');
     };
-    if (gateH) gate('gate H', 'gate-h');
+    if (gateH) await gate('gate H', 'gate-h');
     if (gateP5 && build === summary.builds.at(-1)) {
       await ask('Gate P5 needs two key presses on the S3 (side key, then front key), each within 35 s. Press Enter when you are ready. ');
-      gate('gate P5', 'gate-p5');
+      await gate('gate P5', 'gate-p5');
     }
   }
 }

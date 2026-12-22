@@ -40,7 +40,7 @@ cd "$HOME\Documents\walkie-hw"; git fetch origin; git switch --detach origin/tes
 |---|---|
 | 每次刷机前，共两次 | 输入 `y` |
 | 门 P5 开始前 | 按回车 |
-| 门 P5 期间 | 看 S3 屏幕的提示，先按侧面键，最后按正面键。每次最多等 35 秒 |
+| 门 P5 期间 | 窗口里出现 `press the SIDE key` 时按侧面键，出现 `press the FRONT key` 时按正面键。每次最多等 30 秒 |
 | 脚本快结束时 | 打开它列出的两张截图。`tw-main.png` 里应该有方框，`tw-test.png` 里每个字都应该显示出来 |
 | 最后一问 | 结果是 PASS、截图也没问题，就输入 `k` 留下新固件；直接按回车会恢复原样 |
 

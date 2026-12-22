@@ -7,7 +7,7 @@
 // Exit code 0 when every check passed, 1 when one did not, 2 for a usage error, 3 when nothing failed but the counts do not show whether
 // the USB fix works, or the test build holds none of the fixes. What each step printed is kept in the run's folder
 // (hw-results/<time>/ by default): summary.txt, summary.json, one log per check, the two screen PNGs and the two firmware images.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -62,6 +62,19 @@ const deps = {
     const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     return { status: r.error ? -1 : r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? r.error.message : ''}` };
   },
+  runShown: (cmd, args, { cwd } = {}) =>
+    new Promise((resolve) => {
+      const child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+        from.setEncoding('utf8').on('data', (s) => {
+          out += s;
+          to.write(s);
+        });
+      }
+      child.on('error', (err) => resolve({ status: -1, out: `${out}${err.message}` }));
+      child.on('close', (status) => resolve({ status, out }));
+    }),
   ask: (q) => rl.question(q),
   log: (line) => console.log(line),
   findPort: async () => (await import('../bridge/src/link/serial.js')).findS3Port(),
