@@ -6,3 +6,4 @@ bridge/takes/
 bridge/snaps/
 bridge/projects.json
 hw-results/
+bridge/.hw/
