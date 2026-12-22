@@ -51,11 +51,14 @@ test('a denial with a spoken reason gives the reason to the approvals and does n
   const answer = w.bridge.approvals.answer;
   w.bridge.approvals.answer = (id, v) => (verdicts.push(v), answer(id, v));
   w.s3.take(speechPcm);
-  await until(() => w.s3.frames(TYPE.APPROVAL_REQ).length === 1, 'the approval on the S3');
+  // It timed out here once (20 s) with two suites running at once, and not in 80 runs after: a wait that runs out says
+  // what the S3 was shown and what the bridge printed, which is where a claude that exited or lost its MCP tool shows.
+  const instead = () => JSON.stringify({ screens: w.s3.screens().map((s) => [s.state ?? null, s.text ?? null]).filter(([s, x]) => s !== null || x !== null), console: w.lines.slice(-8) });
+  await until(() => w.s3.frames(TYPE.APPROVAL_REQ).length === 1, 'the approval on the S3', undefined, instead);
   const { id } = w.s3.screens().find((s) => s.approval).approval;
   w.s3.answer(id, false, true);
   w.s3.take(speechPcm, { reason: true });
-  await until(() => w.s3.screens().some((s) => /You refused the write/.test(s.text ?? '')), 'Claude to report the refusal');
+  await until(() => w.s3.screens().some((s) => /You refused the write/.test(s.text ?? '')), 'Claude to report the refusal', undefined, instead);
   assert.deepEqual(verdicts, [{ allow: false, reason: '因为我不想改这个文件' }]);
   assert.equal(w.lines.filter((l) => l.includes('[reply]')).length, 1, 'one turn: the reason was not a request');
   assert.ok(denyWithReason('x').includes('x'));
