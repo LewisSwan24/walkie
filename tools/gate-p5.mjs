@@ -140,7 +140,7 @@ const scenes = {
       for (const id of [1, 2, 3]) {
         link.send(TYPE.APPROVAL_REQ, approvalReqPayload({ id, tool: 'Gate P5', preview: `approval ${id} of 3: the gate answers it itself` }));
         await sleep(400);
-        tap(link, id === 2 ? SIDE : FRONT, 100);
+        tap(link, id === 2 ? SIDE : FRONT, 150);
         await waitFor(() => seen.answers.length >= id, 3000);
       }
       await sleep(700); // a second copy would have come by now
