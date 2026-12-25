@@ -189,5 +189,7 @@ try {
 } finally {
   link.close();
 }
+const m = link.messages;
+console.log(`gate H messages: ${m.confirmed} confirmed by the S3 (${m.again} sent again), ${m.taken} taken from it (${m.repeats} came again)`);
 console.log(failed === 0 ? 'gate H: every scene held' : `gate H: ${failed} scene(s) did not hold`);
 process.exitCode = failed === 0 ? 0 : 1;

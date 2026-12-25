@@ -80,16 +80,23 @@ size_t buildNetList(const Text* ssids, size_t count, Text host, uint8_t* out, si
   return need;
 }
 
-size_t buildPong(uint32_t token, uint32_t uptimeMs, uint32_t badChunks, uint32_t seqGaps, uint8_t* out, size_t cap) {
-  if (cap < 16) return 0;
-  put32(put32(put32(put32(out, token), uptimeMs), badChunks), seqGaps);
-  return 16;
+size_t buildPong(uint32_t token, uint32_t uptimeMs, uint32_t badChunks, uint32_t seqGaps, uint32_t creditTotal, uint8_t* out, size_t cap) {
+  if (cap < 20) return 0;
+  put32(put32(put32(put32(put32(out, token), uptimeMs), badChunks), seqGaps), creditTotal);
+  return 20;
 }
 
-size_t buildCredit(uint32_t bytes, uint8_t* out, size_t cap) {
-  if (cap < 4) return 0;
-  put32(out, bytes);
-  return 4;
+size_t buildCredit(uint32_t bytes, uint32_t total, uint8_t* out, size_t cap) {
+  if (cap < 8) return 0;
+  put32(put32(out, bytes), total);
+  return 8;
+}
+
+size_t buildTakeEnd(uint16_t seq, uint8_t flags, uint8_t* out, size_t cap) {
+  if (cap < 3) return 0;
+  put16(out, seq);
+  out[2] = flags;
+  return 3;
 }
 
 size_t buildPlayed(const Played& pl, uint8_t* out, size_t cap) {

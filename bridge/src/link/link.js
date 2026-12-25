@@ -7,9 +7,11 @@ import { decodeAdpcm, encodeAdpcm } from './adpcm.js';
 import { CreditGate } from './credits.js';
 import { FrameDecoder } from './decoder.js';
 import { CODEC, CODEC_MASK, FLAG, TYPE, codecFlags, codecOf, encodeFrame } from './frame.js';
+import { MUST_ARRIVE, ReliableReceiver, ReliableSender } from './reliable.js';
 import { MAX_PLAIN, Session } from './session.js';
 import {
-  CMD, TEST_OP, cmdPayload, helloPayload, parseCredit, parseHello, parsePlayed, parsePong, pingPayload, testPayload,
+  CMD, RELIABLE_HEAD, TEST_OP, ackPayload, cmdPayload, helloPayload, parseAck, parseCredit, parseHello, parsePlayed, parsePong,
+  parseReliable, parseTakeEnd, pingPayload, reliablePayload, testPayload,
 } from './messages.js';
 
 const DOWN_FRAME = 960; // 20 ms at 24 kHz
@@ -20,6 +22,7 @@ const PONG_TIMEOUT_MS = 3000;
 const clockOf = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
 const PLAYED_GRACE_MS = 10_000;
 const CREDIT_STALL_MS = 5000;
+const CREDIT_ASK_MS = 500; // waiting this long for credit: a PING, whose PONG says how much there should be
 const PROOF_WAIT_MS = 3000; // a sealed HELLO answer that has not been proved by a frame that opens by now means the keys differ
 const REFUSALS_IN_A_ROW = 8;
 const NOT_PAIRED = 'walkie is not paired with this PC (or was reset): connect it with the USB cable and run `walkie pair`';
@@ -68,6 +71,11 @@ export class Link extends EventEmitter {
   #adpcm = false; // wanted, and the walkie said it takes it
   #warnedAdpcm = false;
   #warnedAudio = false;
+  #reliable = false; // the walkie said it takes RELIABLE frames
+  #out = new ReliableSender({ transmit: (m) => this.#write(TYPE.RELIABLE, reliablePayload(m)), onGiveUp: (m) => this.#gaveUp(m) });
+  #in = new ReliableReceiver();
+  #takeSeq = null; // the last AUDIO_UP frame of a take that has not ended yet
+  #takeEnded = null; // the last frame of a take that TAKE_END ended before it came
   badAudioFrames = 0; // AUDIO_UP frames dropped for not decoding
 
   // `master`: the 32-byte pairing key. With one, the link talks only sealed (protocol/frames.md, "Sealed frames"); without one it
@@ -103,6 +111,11 @@ export class Link extends EventEmitter {
   get badChunks() {
     return this.#decoder.bad;
   }
+  // The messages that must arrive, since this link was made: how many walkie confirmed and how many copies that took, how many came from it
+  // and how many of those came again. All 0 with firmware from before them.
+  get messages() {
+    return { confirmed: this.#out.confirmed, again: this.#out.again, taken: this.#in.taken, repeats: this.#in.repeats };
+  }
 
   async start() {
     this.#closing = false;
@@ -113,10 +126,23 @@ export class Link extends EventEmitter {
     this.#closing = true;
     clearTimeout(this.#retryTimer);
     this.#stopTimers();
+    this.#out.reset();
     this.#port?.close();
   }
 
+  // A message that must arrive (reliable.js) is numbered and sent again until the walkie confirms it, when the walkie can; true then means
+  // it is on its way or waiting its turn. Anything else goes out once.
   send(type, payload = Buffer.alloc(0), flags = 0) {
+    if (!this.#reliable || !this.#ready || !MUST_ARRIVE.down.has(type)) return this.#write(type, payload, flags);
+    const most = MAX_PLAIN - RELIABLE_HEAD;
+    if (payload.length > most) throw new RangeError(`a message that must arrive holds at most ${most} bytes, not ${payload.length}`);
+    // A screen replaces the whole screen and ends an approval, so what is still waiting to be shown would only be seen in passing.
+    if (type === TYPE.UI) this.#out.drop((m) => m.type === TYPE.UI || m.type === TYPE.APPROVAL_REQ);
+    this.#out.push(type, payload);
+    return true;
+  }
+
+  #write(type, payload = Buffer.alloc(0), flags = 0) {
     if (!this.#port) return false;
     let frame = { type, flags, seq: this.#seq, payload };
     const open = type === TYPE.HELLO || type === TYPE.PAIR; // the two that are always plain
@@ -218,12 +244,14 @@ export class Link extends EventEmitter {
         const last = done && carry.length <= DOWN_FRAME;
         const n = last ? carry.length - (carry.length % 2) : DOWN_FRAME; // a dangling odd byte at the very end is dropped
         const stall = setTimeout(() => this.#lost('credit stalled for 5 s'), CREDIT_STALL_MS);
+        const ask = this.#reliable ? setInterval(() => this.#sendPing(), CREDIT_ASK_MS) : null;
         try {
           await this.#credits.acquire(n, stop.signal);
         } catch {
           break;
         } finally {
           clearTimeout(stall);
+          clearInterval(ask);
         }
         const chunk = carry.subarray(0, n);
         let payload = chunk;
@@ -259,6 +287,7 @@ export class Link extends EventEmitter {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       if (this.#stream === stream) this.#stream = null;
+      this.#out.drop((m) => m.type === TYPE.CMD && m.payload[0] === CMD.STOP_AUDIO, { sent: true }); // a late one would cut the next reply
       release();
     }
   }
@@ -323,7 +352,13 @@ export class Link extends EventEmitter {
     }, HELLO_EVERY_MS);
   }
 
+  // The handshake is over, and with it every message that was waiting: an answer to one bridge or one S3 is not for the next.
   #dropSession() {
+    this.#out.reset();
+    this.#in.reset();
+    this.#reliable = false;
+    this.#takeSeq = null;
+    this.#takeEnded = null;
     this.#session = null;
     this.#pending = false;
     this.#warned = false;
@@ -338,7 +373,7 @@ export class Link extends EventEmitter {
   }
 
   #sayHello() {
-    this.send(TYPE.HELLO, helloPayload(this.#nonce));
+    this.send(TYPE.HELLO, helloPayload(this.#nonce, { reliable: !this.#pairing }));
   }
 
   #onFrame(f) {
@@ -363,17 +398,48 @@ export class Link extends EventEmitter {
     if (!this.#ready) return; // left over from before walkie answered
     if (this.#rxSeq !== null && f.seq !== ((this.#rxSeq + 1) & 0xffff)) this.#gaps++;
     this.#rxSeq = f.seq;
+    if (f.type === TYPE.RELIABLE) this.#onReliable(f);
+    else this.#deliver(f);
+  }
+
+  // Confirmed every time it comes, since what was lost may have been the ACK, and acted on the first time.
+  #onReliable(f) {
+    const m = parseReliable(f.payload);
+    if (!m) return;
+    const isNew = this.#in.take(m.num);
+    this.#write(TYPE.ACK, ackPayload(m.num));
+    if (isNew && MUST_ARRIVE.up.has(m.type)) this.#deliver({ type: m.type, flags: 0, seq: f.seq, payload: m.payload });
+  }
+
+  #gaveUp(m) {
+    const name = Object.keys(TYPE).find((k) => TYPE[k] === m.type);
+    this.emit('status', `walkie did not confirm a ${name} message: gave up sending it`);
+  }
+
+  #deliver(f) {
     switch (f.type) {
+      case TYPE.ACK: {
+        const a = parseAck(f.payload);
+        if (a) this.#out.ack(a.num);
+        break;
+      }
       case TYPE.PONG:
         this.#onPong(parsePong(f.payload));
         break;
       case TYPE.CREDIT: {
         const c = parseCredit(f.payload);
-        if (c) this.#credits.grant(c.bytes);
+        if (c?.total !== undefined) this.#credits.upTo(c.total);
+        else if (c) this.#credits.grant(c.bytes);
         break;
       }
       case TYPE.AUDIO_UP:
+        if (f.seq === this.#takeEnded) break; // it was overtaken, and its take has ended
+        this.#takeSeq = f.flags & FLAG.EOS ? null : f.seq;
+        this.#takeEnded = null;
         this.#onAudioUp(f);
+        break;
+      case TYPE.TAKE_END:
+        this.#onTakeEnd(parseTakeEnd(f.payload));
         break;
       case TYPE.PLAYED: {
         const p = parsePlayed(f.payload);
@@ -386,6 +452,17 @@ export class Link extends EventEmitter {
       default:
         this.emit('frame', f);
     }
+  }
+
+  // The last frame of the take that is open was lost: listeners get an empty one in its place. When it did arrive there is no open take, or
+  // the open one is a later one, which began after that frame.
+  #onTakeEnd(end) {
+    if (!end || this.#takeSeq === null) return;
+    const ahead = (end.seq - this.#takeSeq) & 0xffff;
+    if (ahead === 0 || ahead >= 0x8000) return;
+    this.#takeSeq = null;
+    this.#takeEnded = end.seq;
+    this.#onAudioUp({ type: TYPE.AUDIO_UP, flags: FLAG.EOS | (end.flags & FLAG.REASON), seq: end.seq, payload: Buffer.alloc(0) });
   }
 
   // Listeners get PCM16 whatever the walkie sent. A frame that does not decode is dropped and counted, and said once.
@@ -435,6 +512,7 @@ export class Link extends EventEmitter {
     this.#failStream(new Error('the S3 started the link over'));
     this.#helloInfo = hello;
     this.#adpcm = this.#adpcmWanted && hello.adpcm === true;
+    this.#reliable = !this.#pairing && hello.reliable === true;
     if (this.#adpcmWanted && !this.#adpcm && !this.#warnedAdpcm) {
       this.#warnedAdpcm = true;
       this.emit('status', 'walkie does not take ADPCM (older firmware): replies and takes stay PCM16');
@@ -502,6 +580,7 @@ export class Link extends EventEmitter {
   #onPong(p) {
     if (!p) return;
     this.#lastPong = Date.now();
+    if (p.creditTotal !== undefined) this.#credits.upTo(p.creditTotal);
     const sent = this.#pingSent.get(p.token);
     this.#pingSent.delete(p.token);
     this.emit('pong', { ...p, rttMs: sent === undefined ? null : Date.now() - sent });

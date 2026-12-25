@@ -11,6 +11,7 @@ export const TYPE = Object.freeze({
   AUDIO_DOWN: 0x11,
   CREDIT: 0x12,
   PLAYED: 0x13,
+  TAKE_END: 0x14,
   UI: 0x20,
   BUTTON: 0x21,
   APPROVAL_REQ: 0x22,
@@ -19,6 +20,8 @@ export const TYPE = Object.freeze({
   TEST: 0x31,
   PAIR: 0x32,
   NET: 0x33,
+  RELIABLE: 0x34,
+  ACK: 0x35,
   LOG: 0x3f,
 });
 export const FLAG = Object.freeze({ EOS: 0x01, REASON: 0x08 });
