@@ -1,0 +1,17 @@
+{
+  "name": "walkie-site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "diff": "8.0.2",
+    "esbuild": "^0.28.2",
+    "events": "^3.3.0",
+    "path-browserify": "^1.0.1"
+  }
+}

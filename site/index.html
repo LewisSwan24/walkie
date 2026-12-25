@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Talk to Claude Code on your PC from your wrist. Try the simulated watch in your browser.">
+<meta property="og:title" content="Walkie: talk to Claude Code from your wrist">
+<meta property="og:description" content="Try the simulated watch in your browser: say something, look at what Claude wants to change, and allow it with a key.">
+<meta property="og:type" content="website">
+<title>Walkie: try it in your browser</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="demo.js"></script>
+</head>
+<body>
+<main class="demo">
+  <h1 data-w="title">Walkie</h1>
+  <p class="muted" data-w="what"></p>
+  <p id="broken" hidden>The demo could not start in this browser. A current Chrome, Edge, Firefox or Safari should do. 演示没能在这个浏览器里启动，请换新一点的浏览器。</p>
+  <div class="stage">
+    <section aria-labelledby="watch-title">
+      <h2 id="watch-title" data-w="watch"></h2>
+      <div class="case">
+        <canvas id="screen" width="960" height="540" role="img"></canvas>
+        <div class="keys">
+          <button id="front" class="key front"></button>
+          <button id="side" class="key side"></button>
+        </div>
+      </div>
+      <p id="spoken" class="sr" role="status"></p>
+      <p id="now" class="now" role="status"></p>
+      <p><button type="button" id="tour" class="quiet"></button></p>
+      <p class="hint" data-w="keysHow"></p>
+      <label class="check"><input type="checkbox" id="sound" checked> <span data-w="sound"></span></label>
+    </section>
+    <section aria-labelledby="say-title">
+      <h2 id="say-title" data-w="sayTitle"></h2>
+      <form id="say">
+        <label for="text" class="label" data-w="sayLabel"></label>
+        <div class="field"><input id="text" maxlength="300" autocomplete="off"><button type="submit" class="primary" data-w="say"></button></div>
+      </form>
+      <div id="mic-row" hidden><button type="button" id="mic" class="quiet"></button><p id="mic-said" class="hint" role="status"></p></div>
+      <h2 data-w="tryTitle"></h2>
+      <div id="tries"></div>
+      <p hidden><a id="talk-page"></a></p>
+    </section>
+  </div>
+  <section aria-labelledby="pc-title">
+    <h2 id="pc-title" data-w="pcPage"></h2>
+    <p class="muted" data-w="pcPageWhat"></p>
+    <iframe id="talk-frame" class="talk-frame" title="Walkie"></iframe>
+  </section>
+  <section aria-labelledby="how-title">
+    <h2 id="how-title" data-w="how"></h2>
+    <ol class="how">
+      <li><h3 data-w="how1"></h3><p data-w="how1what"></p></li>
+      <li><h3 data-w="how2"></h3><p data-w="how2what"></p></li>
+      <li><h3 data-w="how3"></h3><p data-w="how3what"></p></li>
+      <li><h3 data-w="how4"></h3><p data-w="how4what"></p></li>
+    </ol>
+  </section>
+  <div class="stage about">
+    <section aria-labelledby="keeps-title">
+      <h2 id="keeps-title" data-w="keeps"></h2>
+      <ul>
+        <li data-w="keeps1"></li>
+        <li data-w="keeps2"></li>
+        <li data-w="keeps3"></li>
+      </ul>
+    </section>
+    <section aria-labelledby="needs-title">
+      <h2 id="needs-title" data-w="needs"></h2>
+      <ul>
+        <li data-w="needs1"></li>
+        <li data-w="needs2"></li>
+        <li data-w="needs3"></li>
+      </ul>
+      <p class="row"><a data-w="start" data-zh="https://github.com/LewisSwan24/walkie/blob/main/README.zh-CN.md" data-en="https://github.com/LewisSwan24/walkie/blob/main/README.md#run-it" href="https://github.com/LewisSwan24/walkie/blob/main/README.md"></a><a data-w="startDocs" data-zh="https://github.com/LewisSwan24/walkie/blob/main/docs/guide.zh-CN.md" data-en="https://github.com/LewisSwan24/walkie/blob/main/docs/guide.md" href="https://github.com/LewisSwan24/walkie/blob/main/docs/guide.md"></a></p>
+    </section>
+  </div>
+  <footer class="site-foot">
+    <a href="?lang=zh" hreflang="zh-CN" lang="zh-CN">中文</a>
+    <a href="?lang=en" hreflang="en" lang="en">English</a>
+    <a href="https://github.com/LewisSwan24/walkie">GitHub</a>
+    <a href="licenses.txt">Licences</a>
+  </footer>
+</main>
+</body>
+</html>

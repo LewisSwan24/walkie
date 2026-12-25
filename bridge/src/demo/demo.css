@@ -1,0 +1,17 @@
+/* What the demo adds to page.css. The screen keeps the S3's own colours. */
+.demo { max-width: 1040px; padding: 24px 16px 48px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+@media (max-width: 760px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.case { border: 1px solid var(--line); border-radius: 20px; background: var(--surface); padding: 20px; }
+#screen { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+.keys { display: flex; gap: 12px; margin-top: 16px; }
+.key { min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); color: var(--ink); font: inherit; touch-action: none; user-select: none; cursor: pointer; }
+.key.front { flex: 2; }
+.key.side { flex: 1; }
+.key.down { background: var(--selected); color: var(--on-selected); }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+#tries h3 { margin: 18px 0 8px; font-size: 15px; }
+#tries button { width: 100%; text-align: left; }
+#tries small { display: block; color: var(--muted); }
+#text { flex: 1; min-width: 0; }
+.now { min-height: 3em; margin: 16px 0 8px; font-weight: 600; }

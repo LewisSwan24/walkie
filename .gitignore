@@ -6,3 +6,5 @@ bridge/takes/
 bridge/snaps/
 bridge/projects.json
 hw-results/
+site/dist/
+*.vsix

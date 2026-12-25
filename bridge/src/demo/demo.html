@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="walkie" content="__TOKEN__">
+<meta name="color-scheme" content="light dark">
+<title>walkie demo</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+<link rel="stylesheet" href="/demo.css">
+<script type="module" src="/demo.js"></script>
+</head>
+<body>
+<main class="demo">
+  <h1 data-w="title"></h1>
+  <p class="muted" data-w="what"></p>
+  <div class="stage">
+    <section aria-labelledby="watch-title">
+      <h2 id="watch-title" data-w="watch"></h2>
+      <div class="case">
+        <canvas id="screen" width="960" height="540" role="img"></canvas>
+        <div class="keys">
+          <button id="front" class="key front"></button>
+          <button id="side" class="key side"></button>
+        </div>
+      </div>
+      <p id="spoken" class="sr" role="status"></p>
+      <p id="now" class="now" role="status"></p>
+      <p><button type="button" id="tour" class="quiet"></button></p>
+      <p class="hint" data-w="keysHow"></p>
+      <label class="check"><input type="checkbox" id="sound" checked> <span data-w="sound"></span></label>
+    </section>
+    <section aria-labelledby="say-title">
+      <h2 id="say-title" data-w="sayTitle"></h2>
+      <form id="say">
+        <label for="text" class="label" data-w="sayLabel"></label>
+        <div class="field"><input id="text" maxlength="300" autocomplete="off"><button type="submit" class="primary" data-w="say"></button></div>
+      </form>
+      <div id="mic-row" hidden><button type="button" id="mic" class="quiet"></button><p id="mic-said" class="hint" role="status"></p></div>
+      <h2 data-w="tryTitle"></h2>
+      <div id="tries"></div>
+      <p><a id="talk-page" target="_blank" rel="noreferrer" data-w="talkPage"></a></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>
