@@ -1,0 +1,38 @@
+{
+  "name": "walkie",
+  "displayName": "%name%",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "LewisSwan24",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/LewisSwan24/walkie.git", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "type": "commonjs",
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "walkie.ask", "title": "%ask%", "category": "Walkie", "icon": "$(comment-discussion)" },
+      { "command": "walkie.fix", "title": "%fix%", "category": "Walkie" },
+      { "command": "walkie.here", "title": "%here%", "category": "Walkie" },
+      { "command": "walkie.checkpoint", "title": "%checkpoint%", "category": "Walkie" },
+      { "command": "walkie.page", "title": "%page%", "category": "Walkie" },
+      { "command": "walkie.menu", "title": "%menu%", "category": "Walkie" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "walkie.ask", "group": "z_walkie@1", "when": "editorTextFocus && walkie.running" },
+        { "command": "walkie.fix", "group": "z_walkie@2", "when": "editorTextFocus && walkie.running && walkie.problems" }
+      ]
+    },
+    "configuration": {
+      "title": "Walkie",
+      "properties": {
+        "walkie.statusBar": { "type": "boolean", "default": true, "description": "%config.statusBar%" },
+        "walkie.showAnswer": { "type": "boolean", "default": true, "description": "%config.showAnswer%" }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Walkie",
+  "description": "把代码交给 Walkie 里的 Claude Code，在状态栏看到手腕上有没有请求在等你。",
+  "ask": "问 Claude 这一段",
+  "fix": "让 Claude 修这个文件里的问题",
+  "here": "把手表切到这个项目",
+  "checkpoint": "存个档",
+  "page": "打开对话页面",
+  "menu": "显示命令",
+  "config.statusBar": "在状态栏显示 Claude 在做什么，有没有请求在等你。",
+  "config.showAnswer": "从这里交出去的事，Claude 回答后告诉我。"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Walkie",
+  "description": "Hand code to the Claude Code that Walkie runs, and see from the status bar when something waits on your wrist.",
+  "ask": "Ask Claude About This",
+  "fix": "Have Claude Fix the Problems in This File",
+  "here": "Turn the Watch to This Project",
+  "checkpoint": "Make a Checkpoint",
+  "page": "Open the Page",
+  "menu": "Show Commands",
+  "config.statusBar": "Show in the status bar what Claude is doing and whether something waits for you.",
+  "config.showAnswer": "Tell me when Claude has answered something I sent from here."
+}

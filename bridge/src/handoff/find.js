@@ -17,7 +17,7 @@ export function projectDir(folder, home = homedir()) {
 }
 
 // A turn is over when Claude's last entry is text with no tool call, or when they interrupted it.
-function settled(last) {
+export function settled(last) {
   const content = last.message?.content;
   if (last.type === 'user') return INTERRUPTED.test(textOf(content));
   return toolUses(content).length === 0 && textOf(content).trim() !== '';

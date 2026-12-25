@@ -1,0 +1,18 @@
+{
+  "name": "walkie-wrist",
+  "version": "0.1.0",
+  "description": "Your wrist for every Claude Code session on this PC: hear when it is done or waits for you, and let it ask you a question there. Needs a running walkie.",
+  "author": { "name": "LewisSwan24" },
+  "homepage": "https://github.com/LewisSwan24/walkie",
+  "repository": "https://github.com/LewisSwan24/walkie",
+  "license": "MIT",
+  "keywords": ["voice", "notifications", "hardware", "m5stack"],
+  "mcpServers": {
+    "wrist": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bridge/bin/wrist.js", "mcp"] }
+  },
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bridge/bin/wrist.js\" hook", "async": true, "timeout": 30 }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bridge/bin/wrist.js\" hook", "async": true, "timeout": 30 }] }],
+    "Notification": [{ "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bridge/bin/wrist.js\" hook", "async": true, "timeout": 30 }] }]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "walkie",
+  "owner": { "name": "LewisSwan24" },
+  "metadata": { "description": "Walkie: talk to Claude Code from a watch on your wrist" },
+  "plugins": [
+    {
+      "name": "walkie-wrist",
+      "source": "./",
+      "description": "Hear on your wrist when a Claude Code session is done or waits for you, and let it ask you a question there"
+    }
+  ]
+}
