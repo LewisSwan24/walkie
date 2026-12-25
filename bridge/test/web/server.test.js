@@ -90,11 +90,13 @@ test('the page is served on 127.0.0.1 and localhost, and any other Host gets 403
     const page = await get(port, '/', host);
     assert.equal(page.status, 200, host);
     assert.match(page.type, /^text\/html/);
-    assert.ok(page.body.includes('复制交接记录'));
+    assert.ok(page.body.includes('/page.js'));
+    assert.ok((await get(port, '/words.js', host)).body.includes('复制交接记录'), 'its words come in a file of their own');
   }
   for (const host of ['evil.example', `evil.example:${port}`, `127.0.0.1:${port + 1}`, '127.0.0.1']) {
     assert.equal((await get(port, '/', host)).status, 403, host);
     assert.equal((await get(port, '/handoff', host)).status, 403, host);
+    assert.equal((await get(port, '/words.js', host)).status, 403, host);
   }
   assert.equal((await get(port, '/nothing')).status, 404);
 });

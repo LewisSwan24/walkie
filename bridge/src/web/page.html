@@ -2,97 +2,381 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>walkie 对话</title>
-<style>
-:root { --bg: #f6f5f2; --fg: #1d1d1b; --muted: #6b6a66; --me: #dbe8ff; --card: #ffffff; --line: #e3e1db; --warn: #b03a2e; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #161615; --fg: #ecebe7; --muted: #9b9a95; --me: #23344f; --card: #22221f; --line: #33322e; --warn: #f08a7e; }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
-header { position: sticky; top: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
-h1 { flex: 1; margin: 0; font-size: 15px; }
-#state { color: var(--muted); font-size: 13px; }
-#state.down { color: var(--warn); }
-button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
-button:disabled { cursor: default; color: var(--muted); }
-main { max-width: 860px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.msg { max-width: 92%; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.said { align-self: flex-end; background: var(--me); }
-.reply { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
-.tool, .note { align-self: flex-start; padding: 0 4px; color: var(--muted); font-size: 13px; }
-.tool.running::before { content: "… "; }
-.tool.done::before { content: "✓ "; }
-time { display: block; color: var(--muted); font-size: 11px; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="walkie" content="__TOKEN__">
+<meta name="color-scheme" content="light dark">
+<title>walkie</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
 </head>
 <body>
+<a class="skip" href="#main" data-w="skip"></a>
 <header>
-  <h1 id="title">walkie</h1>
-  <span id="state">连接中…</span>
-  <button id="copy" disabled>复制交接记录</button>
+  <div class="bar">
+    <h1 id="title">walkie</h1>
+    <p id="link" class="muted" role="status"></p>
+  </div>
+  <nav id="tabs" role="tablist">
+    <button role="tab" id="tab-talk" aria-controls="talk" aria-selected="true" data-w="talk"></button>
+    <button role="tab" id="tab-projects" aria-controls="projects" aria-selected="false" tabindex="-1" data-w="projects"></button>
+    <button role="tab" id="tab-code" aria-controls="code" aria-selected="false" tabindex="-1" data-w="code"></button>
+    <button role="tab" id="tab-today" aria-controls="today" aria-selected="false" tabindex="-1" data-w="today"></button>
+    <button role="tab" id="tab-past" aria-controls="past" aria-selected="false" tabindex="-1" data-w="past"></button>
+    <button role="tab" id="tab-settings" aria-controls="settings" aria-selected="false" tabindex="-1" data-w="settings"></button>
+  </nav>
 </header>
-<main id="log"></main>
-<script>
-const $ = (id) => document.getElementById(id);
-const log = $('log');
-const tools = new Map();
-const LABEL = '复制交接记录';
+<div id="asking" class="notice" role="status" hidden></div>
+<progress id="asking-left" class="left" aria-hidden="true" hidden></progress>
+<details id="whole" class="entry" hidden><summary data-w="whole"></summary><div class="text"><pre id="whole-text" class="diff"></pre></div></details>
+<div id="notes" class="notice question" hidden></div>
+<form id="question" class="notice question" hidden></form>
+<main id="main">
+  <section id="talk" role="tabpanel" aria-labelledby="tab-talk">
+    <div id="steps-box" class="steps" hidden>
+      <h2 data-w="steps"></h2>
+      <ol id="steps"></ol>
+      <button type="button" id="steps-close" class="quiet" data-w="stepsClose"></button>
+    </div>
+    <div class="row end">
+      <label class="check" id="aloud-row" hidden><input type="checkbox" id="aloud"> <span data-w="aloudHere"></span></label>
+      <button id="export" class="quiet" data-w="exportTalk"></button>
+      <button id="export-html" class="quiet" data-w="exportPage"></button>
+      <button id="copy" class="quiet" disabled></button>
+    </div>
+    <div id="log" class="log" aria-live="polite"></div>
+    <details id="todo" class="entry" hidden><summary id="todo-now"></summary><ol id="todo-items" class="text"></ol></details>
+    <details id="work-box" class="entry" hidden><summary id="work-now"></summary><div class="text"><p id="work-time" class="muted"></p><ol id="work" class="plain work"></ol></div></details>
+    <p id="tests-now" class="hint lines" hidden></p>
+    <div id="cut-box" hidden><h3 data-w="cutTitle"></h3><p class="muted" data-w="cutWhy"></p><ul id="cut" class="cards"></ul></div>
+    <div id="missed-box" hidden><h3 data-w="missed"></h3><p class="muted" data-w="missedWhy"></p><ul id="missed" class="cards"></ul></div>
+    <div id="queue-box" hidden><h3 data-w="queue"></h3><ul id="queue" class="cards"></ul><button type="button" id="queue-go" class="quiet" data-w="queueGo"></button></div>
+    <form id="say" class="composer" hidden>
+      <div id="offers" class="chips" hidden></div>
+      <div id="chips" class="chips"></div>
+      <label for="text" class="label" data-w="sayLabel"></label>
+      <div class="field">
+        <textarea id="text" rows="2" maxlength="8000"></textarea>
+        <div class="stack">
+          <label class="file"><input type="file" id="file" multiple><span data-w="addFile"></span></label>
+          <button type="button" id="dictate" class="quiet" aria-pressed="false" hidden></button>
+          <button type="submit" class="primary" data-w="send"></button>
+          <button type="button" id="later" class="quiet" data-w="later" hidden></button>
+          <button type="button" id="stop" class="quiet" data-w="stop" hidden></button>
+        </div>
+      </div>
+      <ul id="files" class="files"></ul>
+      <p class="hint"><span data-w="sendHint"></span> <button type="button" id="can-say" class="quiet" data-w="canSay"></button></p>
+    </form>
+  </section>
 
-function add(kind, text, at) {
-  const near = innerHeight + scrollY >= document.body.scrollHeight - 80;
-  const div = document.createElement('div');
-  div.className = kind;
-  div.textContent = text;
-  if (at) {
-    const time = document.createElement('time');
-    time.textContent = new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-    div.prepend(time);
-  }
-  log.append(div);
-  if (near) scrollTo(0, document.body.scrollHeight);
-  return div;
-}
+  <section id="past" role="tabpanel" aria-labelledby="tab-past" hidden>
+    <form id="find" class="filters">
+      <div class="grow"><label for="q" class="label" data-w="search"></label><input id="q" type="search" autocomplete="off"></div>
+      <div><label for="in" class="label" data-w="project"></label><select id="in"></select></div>
+      <div><label for="kind" class="label" data-w="kind"></label><select id="kind"></select></div>
+      <div><label for="on-day" class="label" data-w="day"></label><input id="on-day" type="date"></div>
+      <label class="check"><input type="checkbox" id="starred"> <span data-w="starredOnly"></span></label>
+    </form>
+    <p id="count" class="muted" role="status"></p>
+    <div id="found" class="log"></div>
+    <div class="row">
+      <button id="more" class="quiet" data-w="more" hidden></button>
+      <button id="save" class="quiet" data-w="saveMd" hidden></button>
+    </div>
+  </section>
 
-// The button says why it cannot copy, or that it can.
-async function refresh() {
-  try {
-    const res = await fetch('/handoff');
-    const text = await res.text();
-    $('copy').disabled = !res.ok;
-    $('copy').textContent = res.ok ? LABEL : text.trim();
-  } catch {
-    $('copy').disabled = true;
-  }
-}
-let soon = null;
-const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 500); };
+  <section id="projects" role="tabpanel" aria-labelledby="tab-projects" hidden>
+    <h2 data-w="projects"></h2>
+    <ul id="list" class="cards"></ul>
+    <button type="button" id="board-show" class="quiet" data-w="board"></button>
+    <details id="add-project" class="entry" hidden>
+      <summary data-w="addProject"></summary>
+      <form id="new-project" class="text">
+        <label for="folder" class="label" data-w="folder"></label>
+        <input id="folder" list="folders" required autocomplete="off" spellcheck="false">
+        <datalist id="folders"></datalist>
+        <div class="filters">
+          <div><label for="p-name" class="label" data-w="projectName"></label><input id="p-name" autocomplete="off"></div>
+          <div class="grow"><label for="p-alias" class="label" data-w="projectAlias"></label><input id="p-alias" autocomplete="off"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="p-fresh"> <span data-w="projectFresh"></span></label>
+        <button type="submit" class="primary" data-w="add"></button>
+      </form>
+    </details>
+    <div id="copies-box" hidden>
+      <h2 data-w="copies"></h2>
+      <p class="muted" data-w="copiesWhy"></p>
+      <ul id="copies" class="cards"></ul>
+      <form id="copy-new" class="filters"><input id="copy-task" type="text" maxlength="2000"><button type="submit" class="quiet" data-w="copyStart"></button></form>
+      <p id="copy-said" class="muted" role="status"></p>
+    </div>
+    <h2 data-w="talks"></h2>
+    <p class="muted" data-w="talksWhy"></p>
+    <form id="find-talks" class="filters">
+      <div class="grow"><label for="talk-q" class="label" data-w="searchTalks"></label><input id="talk-q" type="search" maxlength="200" autocomplete="off"></div>
+      <button type="submit" class="quiet" data-w="search"></button>
+    </form>
+    <ul id="talks" class="cards"></ul>
+  </section>
 
-$('copy').addEventListener('click', async () => {
-  const res = await fetch('/handoff');
-  const text = await res.text();
-  if (!res.ok) return refresh();
-  await navigator.clipboard.writeText(text);
-  $('copy').textContent = '已复制';
-  setTimeout(() => ($('copy').textContent = LABEL), 2000);
-});
+  <section id="code" role="tabpanel" aria-labelledby="tab-code" hidden>
+    <nav class="chips jumps" hidden></nav>
+    <p id="code-of" class="muted"></p>
+    <p id="code-no" class="muted" data-w="changesNo" hidden></p>
+    <div class="asks" data-groups="changes branches code" hidden></div>
+    <div class="typing" hidden>
+      <details id="checkup-box" class="entry"><summary data-w="checkup"></summary><div id="checkup" class="text" aria-live="polite"></div></details>
+      <details id="against-box" class="entry"><summary data-w="against"></summary><div id="against" class="text" aria-live="polite"></div></details>
+      <h2 data-w="changes"></h2>
+      <p class="muted" data-w="reviewHow"></p>
+      <div id="review" class="row review" role="status" hidden></div>
+      <div id="changes"></div>
+    </div>
+    <h2 data-w="turnChanges"></h2>
+    <p class="muted" data-w="turnChangesWhy"></p>
+    <ul id="turn-changes" class="cards"></ul>
+    <h2 data-w="marksTitle"></h2>
+    <p class="muted" data-w="marksWhy"></p>
+    <form id="mark-form" class="filters"><label for="mark-name" class="label inline" data-w="markName"></label><input id="mark-name" type="text" maxlength="60" autocomplete="off"><button type="submit" class="quiet" data-w="markMake"></button></form>
+    <ul id="marks" class="cards"></ul>
+    <div class="typing" hidden>
+      <h2 data-w="commits"></h2>
+      <div class="row"><button id="remote-look" class="quiet" data-w="remoteLook"></button><span id="remote-said" class="muted" role="status"></span></div>
+      <div id="remote-commits"></div>
+      <div id="commits"></div>
+      <h2 data-w="ciTitle"></h2>
+      <div class="row"><button id="ci-look" class="quiet" data-w="ciLook"></button><span id="ci-said" class="muted" role="status"></span></div>
+      <ul id="ci-runs" class="plain"></ul>
+      <h2 data-w="ghTitle"></h2>
+      <div class="row"><button id="gh-mine" class="quiet" data-w="ghMine"></button><button id="gh-issues" class="quiet" data-w="ghIssues"></button><button id="gh-pulls" class="quiet" data-w="ghPulls"></button><button id="gh-to-review" class="quiet" data-w="ghToReview"></button><button id="gh-assigned" class="quiet" data-w="ghAssigned"></button><span id="gh-said" class="muted" role="status"></span></div>
+      <div id="gh-list"></div>
+      <h2 data-w="grepTitle"></h2>
+      <form id="grep" class="filters"><label for="grep-q" class="label inline" data-w="grepWhat"></label><input id="grep-q" type="search" maxlength="200" autocomplete="off" required minlength="2"><button type="submit" class="quiet" data-w="search"></button><button type="button" id="grep-todo" class="quiet">TODO</button></form>
+      <p id="grep-said" class="muted" role="status"></p>
+      <div id="grep-hits"></div>
+      <h2 data-w="docs"></h2>
+      <div id="docs"></div>
+      <details id="glance-box" class="entry"><summary data-w="glance"></summary><div id="glance" class="text"></div></details>
+      <details id="servers-box" class="entry" hidden><summary data-w="servers"></summary><div id="servers" class="text"></div></details>
+    </div>
+  </section>
 
-const source = new EventSource('/events');
-const on = (name, fn) => source.addEventListener(name, (e) => fn(JSON.parse(e.data)));
-source.addEventListener('open', () => { $('state').textContent = '已连接'; $('state').className = ''; });
-source.addEventListener('error', () => { $('state').textContent = 'walkie 没在运行'; $('state').className = 'down'; });
-on('session', (d) => {
-  log.replaceChildren();
-  tools.clear();
-  $('title').textContent = `walkie · ${d.project}`;
-  refresh();
-});
-on('waiting', () => add('note', '这个项目在手表上还没有对话，说第一句后就会出现在这里。'));
-on('said', (d) => { add('msg said', d.text, d.at); refreshSoon(); });
-on('reply', (d) => { add('msg reply', d.text, d.at); refreshSoon(); });
-on('tool', (d) => tools.set(d.id, add('tool running', d.detail ? `${d.name}：${d.detail}` : d.name)));
-on('done', (d) => tools.get(d.id)?.classList.replace('running', 'done'));
-</script>
+  <section id="today" role="tabpanel" aria-labelledby="tab-today" hidden>
+    <nav class="chips jumps" hidden></nav>
+    <div class="asks" data-groups="today waiting timers" hidden></div>
+    <h2 data-w="today"></h2>
+    <div id="limits"></div>
+    <div id="sums"></div>
+    <div id="timeline" class="timeline"></div>
+    <div id="chart" class="chart" hidden></div>
+    <details id="days" class="entry" hidden><summary data-w="days"></summary><div id="day-sums" class="text"></div></details>
+    <div class="row"><label for="report-days" class="label inline" data-w="report"></label><select id="report-days"><option value="1" data-w="reportDay"></option><option value="7" selected data-w="reportWeek"></option><option value="30" data-w="reportMonth"></option></select><button id="report" class="quiet" data-w="reportSave"></button></div>
+    <h2 data-w="forMe"></h2>
+    <ul id="for-me" class="cards"></ul>
+    <form id="remind" class="filters">
+      <div class="grow"><label for="remind-text" class="label" data-w="remindLabel"></label><input id="remind-text" required maxlength="2000" autocomplete="off"></div>
+      <button type="submit" class="quiet" data-w="add"></button>
+    </form>
+    <h2 data-w="queue"></h2>
+    <ul id="for-claude" class="cards"></ul>
+  </section>
+
+  <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <nav class="chips jumps" hidden></nav>
+    <h2 data-w="walkie"></h2>
+    <dl id="device" class="facts"></dl>
+    <div class="pc-only" hidden>
+      <div class="row">
+        <button id="quieter" class="quiet" data-w="quieter"></button>
+        <button id="louder" class="quiet" data-w="louder"></button>
+        <button id="find-it" class="quiet" data-w="findIt"></button>
+        <button id="snap" class="quiet" data-w="snap"></button>
+      </div>
+      <figure id="snap-box" class="snap" hidden><img id="snap-img" width="480" height="270" alt=""><figcaption><a id="snap-save" data-w="snapSave"></a></figcaption></figure>
+      <div class="own-settings" id="own-settings" hidden></div>
+    </div>
+    <h2 data-w="canSay"></h2>
+    <p class="muted" data-w="canSayWhy"></p>
+    <div id="examples"></div>
+    <div class="pc-only" hidden>
+      <h2 data-w="speaking"></h2>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="voice"> <span data-w="voiceOn"></span></label>
+        <label for="lang" class="label inline" data-w="language"></label>
+        <select id="lang"><option value="zh">中文</option><option value="en">English</option></select>
+      </div>
+      <div class="row">
+        <label class="label inline" for="v-with" data-w="readWith"></label><select id="v-with"></select>
+        <label class="label inline" for="v-openai">OpenAI</label><select id="v-openai"></select>
+        <label class="label inline" for="v-gemini">Gemini</label><select id="v-gemini"></select>
+        <label class="label inline" for="v-style" data-w="style"></label><select id="v-style"></select>
+        <label class="label inline" for="v-speed" data-w="speed"></label><select id="v-speed"><option>0.85</option><option>1</option><option>1.15</option><option>1.3</option><option>1.5</option></select>
+        <button id="try-voice" class="quiet" data-w="tryVoice"></button>
+      </div>
+      <h2 data-w="quietTitle"></h2>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="quiet-on"> <span data-w="quietOn"></span></label>
+        <label for="quiet-from" class="label inline" data-w="from"></label><input id="quiet-from" type="time" class="time">
+        <label for="quiet-to" class="label inline" data-w="until"></label><input id="quiet-to" type="time" class="time">
+      </div>
+      <div class="row">
+        <label for="quiet-for" class="label inline" data-w="quietFor"></label><select id="quiet-for"></select>
+        <span id="quiet-ends" class="muted"></span>
+      </div>
+      <h2 data-w="workTitle"></h2>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="nudge"> <span data-w="nudge"></span></label>
+        <label class="check"><input type="checkbox" id="progress"> <span data-w="progress"></span></label>
+      </div>
+      <div class="row">
+        <label for="confirm-wait" class="label inline" data-w="confirmWait"></label><select id="confirm-wait"></select>
+        <label for="awake" class="label inline" data-w="awake"></label><select id="awake"></select>
+        <label for="budget" class="label inline" data-w="budget"></label><input id="budget" type="number" min="0.5" max="10000" step="0.5" class="time">
+      </div>
+      <h2 data-w="clockTitle"></h2>
+      <div class="row">
+        <label for="shortcut" class="label inline" data-w="shortcut"></label><select id="shortcut"></select>
+        <label for="brief-at" class="label inline" data-w="briefAt"></label><input id="brief-at" type="time" class="time">
+      </div>
+      <h2 data-w="tellTitle"></h2>
+      <div class="row"><label class="check"><input type="checkbox" id="notify"> <span data-w="notifyMe"></span></label></div>
+      <div class="row">
+        <label class="check" id="tray-row" hidden><input type="checkbox" id="tray"> <span data-w="tray"></span></label>
+      </div>
+      <h3 data-w="push"></h3>
+      <p class="muted" data-w="pushWhy"></p>
+      <form id="push" class="row">
+        <label for="push-url" class="label inline" data-w="pushUrl"></label><input id="push-url" type="url" maxlength="300" placeholder="https://" autocomplete="off">
+        <button type="submit" class="quiet" data-w="save"></button>
+        <button type="button" id="push-test" class="quiet" data-w="pushTest" hidden></button>
+        <button type="button" id="push-off" class="quiet" data-w="pushOff" hidden></button>
+      </form>
+      <p id="push-to" class="muted" role="status"></p>
+      <div class="row"><label class="check"><input type="checkbox" id="push-details"> <span data-w="pushDetails"></span></label></div>
+      <h3 data-w="diary"></h3>
+      <p class="muted" data-w="diaryWhy"></p>
+      <form id="diary" class="row">
+        <label for="diary-folder" class="label inline" data-w="diaryFolder"></label><input id="diary-folder" type="text" maxlength="300" autocomplete="off" spellcheck="false">
+        <button type="submit" class="quiet" data-w="save"></button>
+      </form>
+      <h2 data-w="network"></h2>
+      <p class="muted" data-w="networkWhy"></p>
+      <p id="net-state" class="muted" role="status"></p>
+      <ul id="wifi" class="cards"></ul>
+      <form id="wifi-add" class="filters">
+        <div class="grow"><label for="ssid" class="label" data-w="ssid"></label><input id="ssid" required maxlength="32" autocomplete="off" spellcheck="false"></div>
+        <div class="grow"><label for="pass" class="label" data-w="pass"></label><input id="pass" type="password" maxlength="63" autocomplete="new-password"></div>
+        <button type="submit" class="quiet" data-w="add"></button>
+      </form>
+      <form id="relay-form" class="filters">
+        <div class="grow"><label for="relay" class="label" data-w="relayHost"></label><input id="relay" autocomplete="off" spellcheck="false"></div>
+        <button type="submit" class="quiet" data-w="save"></button>
+      </form>
+      <h2 data-w="phone"></h2>
+      <p class="muted" data-w="phoneWhy"></p>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="phone-on"> <span data-w="phoneOn"></span></label>
+        <label class="check"><input type="checkbox" id="phone-type"> <span data-w="phoneType"></span></label>
+      </div>
+      <div id="phone-link" hidden>
+        <label for="phone-url" class="label" data-w="phoneLink"></label>
+        <div class="field"><input id="phone-url" type="text" readonly><button id="phone-copy" class="quiet" data-w="copy"></button><button id="phone-renew" class="quiet" data-w="renew"></button></div>
+        <p class="hint" data-w="phoneHint"></p>
+      </div>
+      <p id="phone-problem" class="muted" hidden></p>
+      <h2 data-w="phrases"></h2>
+      <form id="phrases">
+        <label for="phrase-text" class="label" data-w="phrasesLabel"></label>
+        <textarea id="phrase-text" rows="8"></textarea>
+        <p id="phrase-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="quiet" data-w="savePhrases"></button>
+      </form>
+      <h2 data-w="sayings"></h2>
+      <form id="sayings">
+        <label for="saying-text" class="label" data-w="sayingsLabel"></label>
+        <textarea id="saying-text" rows="5" spellcheck="false"></textarea>
+        <p id="saying-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="quiet" data-w="save"></button>
+      </form>
+      <h2 data-w="words"></h2>
+      <form id="words">
+        <label for="word-text" class="label" data-w="wordsLabel"></label>
+        <textarea id="word-text" rows="5" spellcheck="false"></textarea>
+        <p id="word-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="quiet" data-w="save"></button>
+      </form>
+      <h2 data-w="openTitle"></h2>
+      <dl id="openings" class="facts"></dl>
+      <button id="tighten" class="quiet" data-w="tighten" hidden></button>
+      <h2 data-w="rules"></h2>
+      <p id="rules-state"></p>
+      <ul id="rules" class="plain"></ul>
+      <p class="muted" data-w="rulesHow"></p>
+      <details id="suggest" class="entry"><summary data-w="suggest"></summary><div class="text"><p class="muted" data-w="suggestWhy"></p><ul id="suggestions" class="plain"></ul><h3 data-w="countsTitle"></h3><div id="counts"></div></div></details>
+      <button id="rules-pause" class="quiet" data-w="rulesPause" hidden></button>
+      <div id="more-settings"></div>
+      <h2 data-w="keysTitle"></h2>
+      <button id="keys-show" class="quiet" data-w="keysShow"></button>
+      <h2 data-w="healthTitle"></h2>
+      <div class="row"><button id="health-run" class="quiet" data-w="healthRun"></button><button id="health-copy" class="quiet" data-w="healthCopy" hidden></button></div>
+      <ul id="health" class="plain"></ul>
+      <details id="log-box" class="entry" hidden><summary data-w="logTitle"></summary><div class="text"><pre id="printed" class="diff"></pre></div></details>
+      <h2 data-w="pastTitle"></h2>
+      <p class="muted" data-w="pastWhy"></p>
+      <button id="clear" class="danger" data-w="clear"></button>
+    </div>
+  </section>
+</main>
+<dialog id="palette">
+  <label for="palette-q" class="label" data-w="palette"></label>
+  <input id="palette-q" type="text" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+  <ul id="palette-list" class="cards" role="listbox"></ul>
+</dialog>
+<dialog id="viewer" class="big" aria-labelledby="file-title">
+  <form method="dialog">
+    <h2 id="file-title"></h2>
+    <div id="file-parts-row" class="row" hidden><label for="file-parts" class="label inline" data-w="fileParts"></label><select id="file-parts"></select></div>
+    <p id="file-more" class="muted" hidden></p>
+    <pre id="file-text" class="numbered" tabindex="0"></pre>
+    <div id="file-picture" class="picture" hidden></div>
+    <div id="file-page" class="text" hidden></div>
+    <div id="file-commits" class="numbered" hidden></div>
+    <div class="row end"><a id="file-editor" data-w="fileEditor"></a><button type="button" id="file-ask" class="quiet" data-w="fileAsk"></button><button type="button" id="file-read" class="quiet"></button><button type="button" id="file-who" class="quiet" data-w="fileWho"></button><button type="button" id="file-past" class="quiet" data-w="filePast"></button><button type="button" id="file-copy" class="quiet" data-w="copy"></button><button class="quiet" data-w="close"></button></div>
+  </form>
+</dialog>
+<dialog id="told" aria-labelledby="told-title">
+  <form method="dialog">
+    <h2 id="told-title"></h2>
+    <p id="told-text" class="lines"></p>
+    <ul id="told-rows" class="plain"></ul>
+    <p id="told-how" class="hint" data-w="toldHow" hidden></p>
+    <div class="row end"><button type="button" id="told-back" class="quiet" data-w="toldBack" hidden></button><button class="quiet" data-w="close"></button></div>
+  </form>
+</dialog>
+<dialog id="keys">
+  <form method="dialog">
+    <h2 data-w="keysTitle"></h2>
+    <dl class="facts" id="keys-list"></dl>
+    <div class="row end"><button class="quiet" data-w="close"></button></div>
+  </form>
+</dialog>
+<dialog id="peek">
+  <form method="dialog">
+    <h2 id="peek-title"></h2>
+    <div id="peek-parts" class="log"></div>
+    <div class="row end"><button class="quiet" data-w="close"></button></div>
+  </form>
+</dialog>
+<dialog id="board" class="board" aria-label="walkie"></dialog>
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div class="row end"><button value="no" class="quiet" data-w="cancel"></button><button value="yes" id="ask-yes" class="danger"></button></div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

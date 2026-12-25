@@ -19,7 +19,8 @@ export function toEvents(entry) {
   if (entry.type === 'user') {
     for (const part of Array.isArray(content) ? content : []) if (part?.type === 'tool_result') out.push({ event: 'done', data: { id: part.tool_use_id, at } });
     const said = textOf(content).trim();
-    if (said) out.push({ event: 'said', data: { text: said, at } });
+    const pictures = Array.isArray(content) ? content.filter((p) => p?.type === 'image').length : 0;
+    if (said) out.push({ event: 'said', data: { text: said, at, ...(pictures ? { pictures } : {}) } });
     return out;
   }
   const reply = extractVoice(textOf(content)).screen;

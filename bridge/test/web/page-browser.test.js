@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectDir } from '../../src/handoff/find.js';
 import { world } from '../helpers/world.js';
@@ -17,19 +17,27 @@ const CHROME = [process.env.CHROME, 'C:\\Program Files\\Google\\Chrome\\Applicat
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The page's text once its script has drawn `want`, or after `ms`. Chrome runs headless with a DevTools port; the text is read through
-// the DevTools protocol (Node's own WebSocket), so the page's open event stream does not hold anything up. Chrome's profile and its
-// scoped_dir* temp folders go in one folder of our own, removed after Chrome has exited (its child processes hold files for a moment,
-// so the removal is retried).
+// the DevTools protocol (Node's own WebSocket), so the page's open event stream does not hold anything up. The profile is one fixed
+// folder, used again each time: a new one makes Chrome download models in the background. It reaches this machine and nothing else. Its scoped_dir*
+// temp folders go in a folder of our own, removed after Chrome has exited (its child processes hold files for a moment, so that is retried).
+const PROFILE = join(homedir(), '.cache', 'chrome-test', 'walkie');
+const LOCAL_ONLY = [
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+  '--no-proxy-server',
+  '--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints,MediaRouter,Translate',
+  '--disable-sync',
+];
 async function pageText(url, want, ms = 30_000) {
   const dir = mkdtempSync(join(tmpdir(), 'walkie-chrome-'));
-  const profile = join(dir, 'profile');
-  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-background-networking', '--disable-default-apps', `--user-data-dir=${profile}`, '--remote-debugging-port=0', url];
+  const portFile = join(PROFILE, 'DevToolsActivePort');
+  mkdirSync(PROFILE, { recursive: true });
+  rmSync(portFile, { force: true }); // the last run's
+  const args = ['--headless=new', ...LOCAL_ONLY, '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-background-networking', '--disable-default-apps', `--user-data-dir=${PROFILE}`, '--remote-debugging-port=0', url];
   const chrome = spawn(CHROME, args, { env: { ...process.env, TEMP: dir, TMP: dir }, stdio: 'ignore' });
   const exited = new Promise((resolve) => chrome.on('close', resolve));
   let ws = null;
   try {
     const end = Date.now() + ms;
-    const portFile = join(profile, 'DevToolsActivePort');
     while (!existsSync(portFile) || !readFileSync(portFile, 'utf8').includes('\n')) {
       if (Date.now() > end) throw new Error('Chrome did not open its DevTools port');
       await sleep(100);
