@@ -24,7 +24,7 @@ const ask = (approvals, tool = 'Write', input = { file_path: 'a.txt', content: '
 test('the first request is shown at once, with its tool, preview and tool use id, and allowing it resolves the call', async (t) => {
   const { approvals, log, shown } = setup(t);
   const a = ask(approvals, 'Bash', { command: 'npm test' });
-  assert.deepEqual(shown, [{ id: 1, tool: 'Bash', preview: 'npm test', toolUseId: 'toolu_1' }]);
+  assert.deepEqual(shown, [{ id: 1, tool: 'Bash', preview: 'npm test\n（运行 package.json 里的 test 脚本）', toolUseId: 'toolu_1' }]);
   assert.deepEqual(approvals.current(), shown[0]);
   assert.equal(approvals.pending(), 1);
   assert.equal(approvals.answer(1, { allow: true }), true);

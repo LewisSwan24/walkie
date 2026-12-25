@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_PREVIEW, previewOf } from '../../src/perm/preview.js';
 
-test('a Bash call shows its command', () => {
-  assert.equal(previewOf('Bash', { command: 'npm test', description: 'x' }), 'npm test');
+test('a Bash call shows its command, and that it runs a script of package.json only when it does nothing else', () => {
+  assert.equal(previewOf('Bash', { command: 'npm test', description: 'x' }), 'npm test\n（运行 package.json 里的 test 脚本）');
+  assert.equal(previewOf('Bash', { command: 'npm test && rm -rf x' }), 'npm test && rm -rf x');
   assert.equal(previewOf('PowerShell', { command: 'Get-Date' }), 'Get-Date');
   assert.equal(previewOf('Bash', { command: 'a\nb' }), 'a\nb');
 });
@@ -63,8 +64,8 @@ test('a Write shows the path, how long the content is, and its beginning', () =>
   assert.equal(previewOf('Write', { file_path: 'a.txt' }).split('\n')[1], '0 字');
 });
 
-test('an Edit shows the path and what is taken out and put in', () => {
-  assert.equal(previewOf('Edit', { file_path: 'src/a.js', old_string: 'foo()', new_string: 'bar()' }), 'src/a.js\n- foo()\n+ bar()');
+test('an Edit shows the path, how many lines change and what is taken out and put in', () => {
+  assert.equal(previewOf('Edit', { file_path: 'src/a.js', old_string: 'foo()', new_string: 'bar()' }), 'src/a.js +1 -1\n- foo()\n+ bar()');
   const long = previewOf('Edit', { file_path: 'a.js', old_string: 'o'.repeat(500), new_string: 'n'.repeat(500) });
   const [, minus, plus] = long.split('\n');
   assert.ok(minus.startsWith('- o') && minus.includes(' … ') && plus.startsWith('+ n') && plus.includes(' … '));
