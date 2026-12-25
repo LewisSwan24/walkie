@@ -9,6 +9,9 @@ import { loadPairCandidate, loadPairKey, writePairCandidate, commitPairKey } fro
 import { RESEND_MS, runPair } from '../src/pair.js';
 import { TYPE } from '../src/link/frame.js';
 import { FakeS3, until } from './helpers/fake-s3.js';
+import { setLanguage } from '../src/i18n.js';
+
+setLanguage('en'); // what is said is quoted in English here
 
 const OLD = Buffer.alloc(32, 0x33);
 // Generous where something is expected to happen, because a busy machine runs these beside the rest of the suite; a test that expects a

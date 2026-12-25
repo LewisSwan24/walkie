@@ -3,9 +3,10 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { relayUrl } from '../link/relay-port.js';
+import { dataFile } from './home.js';
 
 export function defaultRelayFile(env = process.env) {
-  return env.APPDATA ? path.join(env.APPDATA, 'walkie', 'relay.txt') : null;
+  return dataFile('relay.txt', env);
 }
 
 // What a person typed, as it is kept: trimmed, one trailing slash dropped. Throws RangeError unless it is a host name the relay port

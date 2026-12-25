@@ -36,3 +36,15 @@ export function readSecret(question, { input = process.stdin, output = process.s
     input.on('data', onData);
   });
 }
+
+// A line typed at their own terminal, seen as it is typed. Not from a pipe: what asks for it wants a person.
+export async function readLine(question, { input = process.stdin, output = process.stderr } = {}) {
+  if (!input.isTTY) throw new Error('this has to be typed at a terminal, and this is not one: run the command in your own terminal');
+  const { createInterface } = await import('node:readline/promises');
+  const ask = createInterface({ input, output });
+  try {
+    return await ask.question(question);
+  } finally {
+    ask.close();
+  }
+}

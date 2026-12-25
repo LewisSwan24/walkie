@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadRelayHost } from '../src/config/relay.js';
 import { relayChange, relayCommand } from '../src/relay-cli.js';
+import { setLanguage } from '../src/i18n.js';
+
+setLanguage('en'); // what is said is quoted in English here
 
 function fixture(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'walkie-relaycli-'));

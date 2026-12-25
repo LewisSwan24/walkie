@@ -6,11 +6,12 @@
 // the next `walkie pair` can offer the very same key again and the walkie accepts it without asking.
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { dataFile } from './home.js';
 
 export const KEY_BYTES = 32;
 
 export function defaultPairKeyFile(env = process.env) {
-  return env.APPDATA ? path.join(env.APPDATA, 'walkie', 'pair.key') : null;
+  return dataFile('pair.key', env);
 }
 
 const candidateOf = (file) => `${file}.new`;

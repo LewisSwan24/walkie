@@ -12,6 +12,9 @@ import {
   netWifiListPayload,
   netWifiRemovePayload,
 } from '../src/link/messages.js';
+import { setLanguage } from '../src/i18n.js';
+
+setLanguage('en'); // what is said is quoted in English here
 
 const KEY = Buffer.alloc(32, 7);
 

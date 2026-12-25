@@ -2,6 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pairCommand } from '../src/pair-cli.js';
+import { setLanguage } from '../src/i18n.js';
+
+setLanguage('en'); // what is said is quoted in English here
 
 const run = async (outcome, { forget = false } = {}) => {
   const calls = [];

@@ -15,6 +15,9 @@ import {
 import { SEALED } from '../src/link/session.js';
 import { FakeNetConf } from './helpers/fake-net.js';
 import { FakeS3 } from './helpers/fake-s3.js';
+import { setLanguage } from '../src/i18n.js';
+
+setLanguage('en'); // what is said is quoted in English here
 
 const KEY = Buffer.alloc(32, 0x42);
 const FAST = { helloMs: 3000, answerMs: 3000, retryMs: 20, makeNonce: () => 0x1234abcd };
