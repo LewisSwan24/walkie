@@ -140,6 +140,12 @@ uint8_t NetConf::clearRelay() {
   return commit(old);
 }
 
+uint8_t NetConf::wipe() {
+  State old = s_;
+  memset(&s_, 0, sizeof s_);
+  return commit(old);
+}
+
 Text NetConf::ssid(size_t i) const { return i < s_.n ? Text{s_.nets[i].ssid, s_.nets[i].sl} : Text{nullptr, 0}; }
 Text NetConf::pass(size_t i) const { return i < s_.n ? Text{s_.nets[i].pass, s_.nets[i].pl} : Text{nullptr, 0}; }
 Text NetConf::relay() const { return s_.hl ? Text{s_.host, s_.hl} : Text{nullptr, 0}; }

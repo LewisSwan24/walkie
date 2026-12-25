@@ -35,6 +35,12 @@ struct FakeSpeaker {
     queued = 0;
   }
   void stop() { queued = 0; }
+  int tones = 0, cutTones = 0;  // the sounds of its own, on a channel of their own
+  bool tone(float, uint32_t, int, bool) {
+    tones++;
+    return true;
+  }
+  void stop(uint8_t) { cutTones++; }
   size_t isPlaying(uint8_t) const {
     if (onIsPlaying) {
       auto f = onIsPlaying;

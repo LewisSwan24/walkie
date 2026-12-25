@@ -1,4 +1,5 @@
 #include "ui/offline.h"
+#include "ui/strings.h"
 
 namespace ui {
 const char* offlineHint(const proto::LinkView& v) {
@@ -6,11 +7,11 @@ const char* offlineHint(const proto::LinkView& v) {
     case proto::LINK_ONLINE:
       return "";
     case proto::LINK_NO_WIFI:
-      return "连不上 Wi-Fi";
+      return tr(S::NoWifi);
     case proto::LINK_RELAY_DOWN:
-      return "连不上中继";
+      return tr(S::RelayDown);
     default:
-      return v.netWanted ? "电脑没在线：运行 walkie" : "插好 USB，运行 walkie";
+      return tr(v.netWanted ? S::PcOffline : S::PlugUsb);
   }
 }
 

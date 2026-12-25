@@ -9,7 +9,7 @@ const char* const KEY = "pairkey";
 bool load(uint8_t* key) {
   Preferences p;
   if (!p.begin(NS, true)) return false;
-  bool ok = p.getBytesLength(KEY) == proto::KEY_BYTES && p.getBytes(KEY, key, proto::KEY_BYTES) == proto::KEY_BYTES;
+  bool ok = p.isKey(KEY) && p.getBytesLength(KEY) == proto::KEY_BYTES && p.getBytes(KEY, key, proto::KEY_BYTES) == proto::KEY_BYTES;
   p.end();
   return ok;
 }

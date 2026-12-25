@@ -30,6 +30,7 @@ class NetConf {
   uint8_t remove(Text ssid);          // NETERR_UNKNOWN when it is not held
   uint8_t setRelay(Text host);
   uint8_t clearRelay();               // nothing set is fine
+  uint8_t wipe();                     // every network and the relay
 
   size_t count() const { return s_.n; }
   Text ssid(size_t i) const;   // empty past the last

@@ -183,8 +183,11 @@ bool parseNet(const uint8_t* p, size_t n, NetMsg& m) {
       }
       m.host = Text{p + 2, p[1]};
       return true;
+    case NET_WIPE:
+      return n == 5 && memcmp(p + 1, "WIPE", 4) == 0;
     case NET_WIFI_LIST:
     case NET_RELAY_CLEAR:
+    case NET_UNLOCK:
       return n == 1;
     default:
       return false;
@@ -245,17 +248,98 @@ bool parseUi(const uint8_t* p, size_t n, UiView& v) {
     else if (tag == 3 && len == 4) {
       v.hasElapsed = true;
       v.elapsedMs = get32(body);
-    }
+    } else if (tag == 4) v.note = {body, len};
+    else if (tag == 5) v.keep = true;
+    else if (tag == 6 && len == 1) v.colour = body[0];
     at += 3 + len;
   }
   return true;
 }
 
 bool parseApprovalReq(const uint8_t* p, size_t n, ApprovalReq& r) {
-  if (n < 3 || 3 + (size_t)p[2] > n) return false;
+  if (n < 3) return false;
+  size_t tool = p[2] & 0x7F;
+  if (3 + tool > n) return false;
   r.id = (uint16_t)(p[0] | (p[1] << 8));
-  r.tool = {p + 3, p[2]};
-  r.preview = {p + 3 + p[2], n - 3 - p[2]};
+  r.risky = (p[2] & 0x80) != 0;
+  r.tool = {p + 3, tool};
+  r.preview = {p + 3 + tool, n - 3 - tool};
+  return true;
+}
+
+size_t buildDevice(const Device& d, uint8_t* out, size_t cap) {
+  if (cap < 25) return 0;
+  out[0] = d.battery;
+  out[1] = d.flags;
+  out[2] = (uint8_t)d.rssi;
+  out[3] = d.volume;
+  out[4] = d.lang;
+  put32(out + 5, d.uptimeMs);
+  put32(out + 9, d.freeHeap);
+  out[13] = d.notes;
+  put32(out + 14, d.noteAgeSec);
+  for (int i = 0; i < 7; i++) out[18 + i] = d.settings[i];
+  return 25;
+}
+
+size_t buildMenuRes(uint16_t id, uint8_t kind, uint8_t index, uint8_t* out, size_t cap) {
+  if (cap < 4) return 0;
+  put16(out, id);
+  out[2] = kind;
+  out[3] = index;
+  return 4;
+}
+
+namespace {
+// A text led by its length in one byte.
+bool shortText(const uint8_t* p, size_t n, size_t& at, Text& t) {
+  if (at >= n || at + 1 + p[at] > n) return false;
+  t = {p + at + 1, p[at]};
+  at += 1 + (size_t)p[at];
+  return true;
+}
+}  // namespace
+
+bool parseMenu(const uint8_t* p, size_t n, MenuMsg& m) {
+  if (n < 4) return false;
+  m.id = (uint16_t)(p[0] | (p[1] << 8));
+  m.selected = p[2];
+  m.count = 0;
+  size_t at = 3;
+  if (!shortText(p, n, at, m.title)) return false;
+  while (at < n) {
+    if (m.count == MENU_ITEMS_MAX) return false;
+    MenuItem& item = m.items[m.count];
+    item.flags = p[at++];
+    if (!shortText(p, n, at, item.label) || !shortText(p, n, at, item.detail)) return false;
+    m.count++;
+  }
+  if (m.selected >= m.count) m.selected = 0;
+  return true;
+}
+
+bool parseCode(const uint8_t* p, size_t n, Text& title, Text& text) {
+  size_t at = 0;
+  if (!shortText(p, n, at, title) || at >= n) return false;
+  text = {p + at, n - at};
+  return true;
+}
+
+bool parseAlarms(const uint8_t* p, size_t n, AlarmsMsg& m) {
+  m.count = 0;
+  for (size_t at = 0; at < n; m.count++) {
+    if (m.count == ALARMS_MAX || at + 4 > n) return false;
+    m.items[m.count].unixSec = get32(p + at);
+    at += 4;
+    if (!shortText(p, n, at, m.items[m.count].text)) return false;
+  }
+  return true;
+}
+
+bool parseTime(const uint8_t* p, size_t n, TimeMsg& t) {
+  if (n < 6) return false;
+  t.unixSec = get32(p);
+  t.offsetMin = (int16_t)(p[4] | (p[5] << 8));
   return true;
 }
 }  // namespace proto

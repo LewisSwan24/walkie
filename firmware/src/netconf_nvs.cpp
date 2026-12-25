@@ -15,7 +15,7 @@ SemaphoreHandle_t lock = nullptr;
 bool load(uint8_t* buf, size_t cap, size_t& n) {
   Preferences p;
   if (!p.begin(NS, true)) return false;
-  size_t len = p.getBytesLength(KEY);
+  size_t len = p.isKey(KEY) ? p.getBytesLength(KEY) : 0;
   bool ok = len > 0 && len <= cap && p.getBytes(KEY, buf, len) == len;
   p.end();
   if (ok) n = len;
@@ -50,6 +50,13 @@ size_t handle(const proto::NetMsg& m, uint8_t* out, size_t cap) {
   size_t n = conf.handle(m, out, cap);
   xSemaphoreGive(lock);
   return n;
+}
+
+bool wipe() {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool ok = conf.wipe() == 0;
+  xSemaphoreGive(lock);
+  return ok;
 }
 
 void snapshot(Snapshot& s) {

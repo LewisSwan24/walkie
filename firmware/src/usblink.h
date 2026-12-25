@@ -15,7 +15,13 @@ struct Handlers {
   // UI and APPROVAL_REQ: valid only during the call. False when there was no room for it: a bridge that can will send it again.
   bool (*onUi)(const uint8_t* payload, size_t len);
   bool (*onApprovalReq)(const uint8_t* payload, size_t len);
-  void (*onPairRequest)(uint8_t op);                          // PAIR SET or FORGET (proto::PAIR_*): show it; answer with pairAnswer()
+  // PAIR SET or FORGET (proto::PAIR_*): show it, with the number to compare for SET (else empty); answer with pairAnswer().
+  void (*onPairRequest)(uint8_t op, const char* code);
+  bool (*onMenu)(const uint8_t* payload, size_t len);       // MENU, as onUi
+  bool (*onAlarms)(const uint8_t* payload, size_t len);     // ALARMS, as onUi
+  bool (*onCode)(const uint8_t* payload, size_t len);       // CODE, as onUi
+  void (*onTime)(const uint8_t* p, size_t n);  // a TIME that parses
+  void (*onUnlock)();                                       // NET UNLOCK: open the key lock and switch it off
   uint32_t (*creditTotal)();                                // the credit granted since the HELLO, for PONG
   void (*idle)();                                           // at least once a millisecond
   uint32_t ringBytes;                                       // reported in HELLO
@@ -34,6 +40,7 @@ void logf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void pairAnswer(bool yes);
 // A PING came on the transport in use within its window: 3 s on USB, 10 s on the relay (spec 5.4).
 bool online();
+bool paired();  // holds a pairing key, so everything is sealed
 // The transport in use: proto::TR_USB, proto::TR_WSS, or proto::TR_NONE after the relay went away until the next HELLO.
 uint8_t transport();
 // From netlink: one envelope from the relay (copied; any task), the relay connection opened (a HELLO goes out on it), or closed.

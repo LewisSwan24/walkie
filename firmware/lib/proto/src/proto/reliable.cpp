@@ -2,8 +2,8 @@
 #include <string.h>
 
 namespace proto {
-bool mustArriveUp(uint8_t type) { return type == T_BUTTON || type == T_APPROVAL_RES || type == T_PLAYED || type == T_TAKE_END; }
-bool mustArriveDown(uint8_t type) { return type == T_UI || type == T_APPROVAL_REQ || type == T_CMD; }
+bool mustArriveUp(uint8_t type) { return type == T_BUTTON || type == T_APPROVAL_RES || type == T_PLAYED || type == T_TAKE_END || type == T_MENU_RES; }
+bool mustArriveDown(uint8_t type) { return type == T_UI || type == T_APPROVAL_REQ || type == T_CMD || type == T_MENU || type == T_TIME || type == T_CODE || type == T_ALARMS; }
 
 size_t buildReliable(const ReliableMsg& m, uint8_t* out, size_t cap) {
   if (cap < RELIABLE_HEAD + m.len) return 0;

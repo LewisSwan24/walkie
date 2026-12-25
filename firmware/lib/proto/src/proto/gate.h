@@ -67,6 +67,9 @@ class Gate {
 
   PairAction onPair(const uint8_t* payload, size_t len, uint8_t& op);
   PairReply answer(bool yes);
+  // Six digits made from the key a PAIR_SET offers, which `walkie pair` shows too: the same number means that this is the key that PC
+  // offered. They say nothing about the key itself. False when no key is waiting.
+  bool pairCode(char* out, size_t cap) const;
 
   // For tests: the first send counter of the next session.
   void setFirstCounter(uint32_t c) { firstCounter_ = c; }

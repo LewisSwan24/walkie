@@ -16,7 +16,7 @@ std::string actions(ui::Machine& m) {
     if (!out.empty()) out += ' ';
     switch (a.act) {
       case ui::Act::PrepareTalk: out += "Prepare"; break;
-      case ui::Act::CommitTalk: out += a.arg ? "Commit1" : "Commit0"; break;
+      case ui::Act::CommitTalk: out += "Commit" + std::to_string(a.arg); break;
       case ui::Act::EndTalk: out += "End"; break;
       case ui::Act::StopAudio: out += "Stop"; break;
       case ui::Act::SendButton: out += "Btn" + std::to_string(a.arg); break;
@@ -25,6 +25,9 @@ std::string actions(ui::Machine& m) {
         break;
       case ui::Act::BootApp0: out += "Boot"; break;
       case ui::Act::PairAnswer: out += a.arg ? "PairYes" : "PairNo"; break;
+      case ui::Act::SendMenu: out += "Menu" + std::to_string(a.id) + ":" + std::to_string(a.arg) + ":" + std::to_string(a.arg2); break;
+      case ui::Act::SettingsChanged: out += "Setting" + std::to_string(a.arg); break;
+      case ui::Act::Ring: out += "Ring"; break;
     }
   }
   return out;
@@ -34,7 +37,7 @@ proto::UiView uiFrame(uint8_t state, const std::string& project = "", const std:
   static std::string keepProject, keepText;  // the view points into them until the next call
   keepProject = project;
   keepText = text;
-  proto::UiView v;
+  proto::UiView v = proto::UiView();
   v.state = state;
   v.project = {(const uint8_t*)keepProject.data(), keepProject.size()};
   v.text = {(const uint8_t*)keepText.data(), keepText.size()};
@@ -47,7 +50,7 @@ proto::ApprovalReq request(uint16_t id, const std::string& tool, const std::stri
   static std::string keepTool, keepPreview;
   keepTool = tool;
   keepPreview = preview;
-  proto::ApprovalReq r;
+  proto::ApprovalReq r = proto::ApprovalReq();
   r.id = id;
   r.tool = {(const uint8_t*)keepTool.data(), keepTool.size()};
   r.preview = {(const uint8_t*)keepPreview.data(), keepPreview.size()};
@@ -114,7 +117,7 @@ TEST(aTalkIsPreparedAtFrontDownCommittedAtTheHoldAndEndedAtTheRelease) {
 TEST(aShortFrontPressOutsideAnApprovalPreparesThenDropsTheTalk) {
   Sim s;
   s.front(100);
-  CHECK(s.acts() == "Prepare End", "no take, nothing sent, nothing on screen");
+  CHECK(s.acts() == "Prepare End Btn8", "no take: on IDLE a tap asks for the last answer again");
   CHECK(s.screen() == Screen::Idle, "still idle");
 }
 
@@ -128,7 +131,7 @@ TEST(talkingIsAllowedInIdleWorkingReplyAndError) {
   }
 }
 
-TEST(talkingIsRefusedWhileTranscribingConfirmingOfflineOrSwitching) {
+TEST(talkingIsRefusedWhileTranscribingConfirmingOrSwitchingAndIsANoteWhileOffline) {
   const uint8_t no[] = {proto::UI_TRANSCRIBING, proto::UI_CONFIRM};
   for (uint8_t st : no) {
     Sim s;
@@ -139,7 +142,7 @@ TEST(talkingIsRefusedWhileTranscribingConfirmingOfflineOrSwitching) {
   Sim off;
   off.link = false;
   off.hold(400, true, false);
-  CHECK(off.acts() == "", "offline");
+  CHECK(off.acts() == "Prepare Commit2", "offline: a note, kept on the S3");
   Sim sw;
   sw.hold(3100, true, true);
   sw.hold(20, false, false);
@@ -228,11 +231,11 @@ TEST(sideShortDependsOnTheScreen) {
   Sim id;
   id.show(uiFrame(proto::UI_IDLE, "p"));
   id.side(100);
-  CHECK(id.acts() == "", "nothing to do in IDLE");
+  CHECK(id.acts() == "Btn5", "the lists, from IDLE");
   Sim wk;
   wk.show(uiFrame(proto::UI_WORKING, "p", "Bash"));
   wk.side(100);
-  CHECK(wk.acts() == "", "nothing in WORKING either: a short press does not stop it");
+  CHECK(wk.acts() == "Btn5", "and from WORKING: a short press does not stop it");
   Sim tr;
   tr.show(uiFrame(proto::UI_TRANSCRIBING, "p"));
   tr.side(100);
@@ -338,8 +341,9 @@ TEST(loosingTheLinkEndsATalkClearsAnApprovalAndForgetsTheOldScreen) {
   s.acts();
   s.link = false;
   s.hold(10, true, false);
-  CHECK(s.acts() == "End" && s.screen() == Screen::Offline, "the take ends and OFFLINE shows");
+  CHECK(s.acts() == "" && s.screen() == Screen::Listening, "they talk on: the take is a note now");
   s.hold(20, false, false);
+  CHECK(s.acts() == "End" && s.screen() == Screen::Offline, "it ends at the release, and OFFLINE shows");
   s.m.onApprovalReq(request(3, "Bash", "ls"), s.now);
   s.link = true;
   s.hold(10, false, false);
@@ -441,16 +445,16 @@ TEST(aSpokenReasonIsAllowedOverAnyScreenAnApprovalIsOn) {
 TEST(aDroppedTalkCanBePreparedAgain) {
   Sim s;
   s.front(100);
-  CHECK(s.acts() == "Prepare End", "dropped at the release");
+  CHECK(s.acts() == "Prepare End Btn8", "dropped at the release");
   s.front(100);
-  CHECK(s.acts() == "Prepare End", "and the next tap starts from nothing");
+  CHECK(s.acts() == "Prepare End Btn8", "and the next tap starts from nothing");
   Sim c;
   c.hold(100, true, false);
   c.hold(100, true, true);
   c.hold(20, false, false);
   CHECK(c.acts() == "Prepare End", "dropped by a chord");
   c.front(100);
-  CHECK(c.acts() == "Prepare End", "and the same after it");
+  CHECK(c.acts() == "Prepare End Btn8", "and the same after it");
 }
 
 TEST(aSecondFrontDownPreparesNothingAndLeavesALiveTakeAlone) {
@@ -549,6 +553,24 @@ TEST(theSideKeyDoesNothingWhileOffline) {
   b.hold(10, false, false);
   b.side(100);
   CHECK(b.acts() == "", "no stop either");
+}
+
+TEST(anApprovalThatComesWhileOfflineWaitsForTheLinkAndCannotBeAnsweredBefore) {
+  Sim a;
+  a.link = false;
+  a.hold(10, false, false);
+  a.m.onApprovalReq(request(3, "Bash", "ls"), a.now);
+  CHECK(a.screen() != Screen::Approval, "it is not on the screen");
+  a.hold(5000, false, false);
+  a.front(100);
+  CHECK(a.acts() == "Prepare End", "and a front tap allows nothing");
+  a.front(400);
+  CHECK(a.acts() == "Prepare Commit2 End", "nor is a hold its reason: it is a note");
+  a.link = true;
+  a.hold(20, false, false);
+  CHECK(a.screen() == Screen::Approval, "once the link is there it is asked");
+  a.front(100);
+  CHECK(a.acts() == "Prepare End Allow3", "and answered");
 }
 
 TEST(theSideKeyInConfirmCancelsEvenWhileTheLastReplyStillPlays) {
@@ -703,7 +725,7 @@ TEST(aShortFrontPressAnswersYesAndAShortSidePressAnswersNo) {
   s.front(100);
   CHECK(s.acts() == "PairYes" && s.screen() == Screen::Idle, "yes closes it");
   s.front(100);
-  CHECK(s.acts() == "Prepare End", "and nothing answers twice");
+  CHECK(s.acts() == "Prepare End Btn8", "and nothing answers twice");
   Sim t;
   t.m.onPairRequest(proto::PAIR_SET, t.now);
   t.step(false, false);

@@ -17,6 +17,12 @@ enum : uint8_t {
   T_BUTTON = 0x21,
   T_APPROVAL_REQ = 0x22,
   T_APPROVAL_RES = 0x23,
+  T_MENU = 0x24,
+  T_MENU_RES = 0x25,
+  T_TIME = 0x26,
+  T_DEVICE = 0x27,
+  T_CODE = 0x28,
+  T_ALARMS = 0x29,
   T_CMD = 0x30,
   T_TEST = 0x31,
   T_PAIR = 0x32,
@@ -25,7 +31,7 @@ enum : uint8_t {
   T_ACK = 0x35,
   T_LOG = 0x3F,
 };
-enum : uint8_t { F_EOS = 0x01, F_REASON = 0x08 };
+enum : uint8_t { F_EOS = 0x01, F_REASON = 0x08, F_NOTE = 0x10 };
 
 const uint16_t MAX_PAYLOAD = 1024;
 const size_t MAX_CHUNK = 1100;

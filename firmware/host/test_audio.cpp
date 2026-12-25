@@ -32,6 +32,8 @@ bool send(uint8_t type, uint8_t flags, const uint8_t* payload, uint16_t len) {
 }
 void logf(const char*, ...) {}
 uint32_t msSincePing() { return 0; }
+static bool up = true;
+bool online() { return up; }
 }  // namespace usblink
 
 struct PlayedInfo {
@@ -226,7 +228,7 @@ TEST(audioTalkKeyStopsAPlayingReplyThenRecords) {
   static int hookCalls;
   hookCalls = 0;
   audio::prepareTalk();  // the key went down and was held
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] {
     if (audio::stopWanted.load()) audio::rxIdle();  // RX task: turns the audio task's request into a stop
     else if (++hookCalls >= 4) audio::endTalk();  // the key is released after a few mic buffers, stop or no stop
@@ -251,7 +253,7 @@ TEST(audioMicThatWillNotStartEndsTheTake) {
   reset();
   M5.Mic.beginOk = false;
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] { audio::endTalk(); };  // the key is released while the take waits
   audio::talk();
   g_onDelay = nullptr;
@@ -265,7 +267,7 @@ TEST(audioMicThatStopsRecordingEndsTheTake) {
   reset();
   M5.Mic.recordOk = false;
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] { audio::endTalk(); };
   audio::talk();
   g_onDelay = nullptr;
@@ -299,7 +301,7 @@ TEST(audioPreRollGoesOutWhenTheTakeIsCommitted) {
   audio::prepareTalk();
   g_onDelay = [] {
     calls++;
-    if (calls == 30) audio::commitTalk(false);  // the hold reached 300 ms
+    if (calls == 30) audio::commitTalk(false, false);  // the hold reached 300 ms
     if (calls == 40) audio::endTalk();
   };
   audio::talk();
@@ -320,7 +322,7 @@ TEST(audioPreRollIsWholeWhenTheCommitComesEarly) {
   audio::prepareTalk();
   g_onDelay = [] {
     calls++;
-    if (calls == 8) audio::commitTalk(false);
+    if (calls == 8) audio::commitTalk(false, false);
     if (calls == 12) audio::endTalk();
   };
   audio::talk();
@@ -346,7 +348,7 @@ TEST(audioTakeEndedBeforeItsCommitIsDroppedWithoutAFrame) {
 TEST(audioCommitAndEndSeenTogetherStillGiveATake) {
   reset();
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   audio::endTalk();  // the UI loop saw the hold only at its release
   CHECK(audio::talkWanted(), "the committed take is still wanted although the key is up");
   audio::talk();
@@ -360,7 +362,7 @@ TEST(audioSpokenReasonFlagsOnlyTheEosFrame) {
   reset();
   calls = 0;
   audio::prepareTalk();
-  audio::commitTalk(true);
+  audio::commitTalk(true, false);
   g_onDelay = [] {
     if (++calls == 6) audio::endTalk();
   };
@@ -378,7 +380,7 @@ TEST(audioReasonTakeThatCouldNotRecordStillEndsFlaggedAsAReason) {
   reset();
   M5.Mic.beginOk = false;
   audio::prepareTalk();
-  audio::commitTalk(true);
+  audio::commitTalk(true, false);
   g_onDelay = [] { audio::endTalk(); };
   audio::talk();
   g_onDelay = nullptr;
@@ -404,7 +406,7 @@ TEST(audioMicThatWillNotStartEndsEmptyWhenTheTakeIsCommittedLater) {
   audio::prepareTalk();
   g_onDelay = [] {
     calls++;
-    if (calls == 1) audio::commitTalk(false);
+    if (calls == 1) audio::commitTalk(false, false);
     if (calls == 3) audio::endTalk();
   };
   audio::talk();
@@ -422,7 +424,7 @@ TEST(audioAPreparedTakeLeavesAPlayingReplyAloneUntilItIsCommitted) {
   CHECK(!audio::talkWanted(), "a prepared take does not want the codec while a reply uses it");
   audio::talk();
   CHECK(!audio::stopWanted.load() && audio::speakerOn && M5.Mic.begins == 0, "talk() does nothing about it");
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   CHECK(audio::talkWanted(), "the commit does");
 }
 
@@ -443,7 +445,7 @@ TEST(audioLevelIsThePeakOfAChunkInHundredsAndTwentiethsOfFullScale) {
   static int seen;
   seen = -1;
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] {
     calls++;
     if (calls == 6) seen = g_status.micLevel;
@@ -458,7 +460,7 @@ TEST(audioLevelIsThePeakOfAChunkInHundredsAndTwentiethsOfFullScale) {
   calls = 0;
   seen = -1;
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] {
     calls++;
     if (calls == 6) seen = g_status.micLevel;
@@ -483,7 +485,7 @@ TEST(audioInjectedPcmIsTheTakeAndTheMicStaysClosed) {
   calls = 0;
   uint32_t t0 = g_ms;
   audio::prepareTalk();
-  audio::commitTalk(false);
+  audio::commitTalk(false, false);
   g_onDelay = [] {
     if (++calls == 9) audio::endTalk();
   };

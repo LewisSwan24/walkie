@@ -112,6 +112,23 @@ Gate::PairAction Gate::onPair(const uint8_t* payload, size_t len, uint8_t& op) {
   return PairAsk;
 }
 
+bool Gate::pairCode(char* out, size_t cap) const {
+  static const char INFO[] = "walkie pair code";
+  uint8_t b[4];
+  if (cap < 8 || pending_ != PAIR_SET || !c_ || !c_->hkdf(candidate_, KEY_BYTES, nullptr, 0, (const uint8_t*)INFO, sizeof INFO - 1, b, sizeof b)) return false;
+  uint32_t n = ((uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24) % 1000000u;
+  for (int i = 6; i >= 0; i--) {
+    if (i == 3) {
+      out[i] = ' ';
+      continue;
+    }
+    out[i] = (char)('0' + n % 10);
+    n /= 10;
+  }
+  out[7] = 0;
+  return true;
+}
+
 Gate::PairReply Gate::answer(bool yes) {
   PairReply r = PairReply();
   if (pending_ == 0) return r;

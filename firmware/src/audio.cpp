@@ -14,6 +14,7 @@
 #include "proto/pattern.h"
 #include "proto/ring.h"
 #include "status.h"
+#include "ui/settings.h"
 #include "usblink.h"
 
 namespace audio {
@@ -35,6 +36,20 @@ std::atomic<uint16_t> patternFrames{0};
 std::atomic<bool> talkOn{false};
 std::atomic<bool> talkCommitted{false};
 std::atomic<bool> talkReason{false};
+std::atomic<bool> talkNote{false};
+
+// Notes: takes recorded while no PC was there, one after another in PSRAM as PCM16. Lost when the power goes; never written to flash.
+const uint32_t NOTE_BYTES = 120u * 32000u;
+const uint32_t NOTE_MIN_BYTES = 16000;  // half a second: a slip of the finger is no note
+const uint8_t NOTE_MAX = 8;
+struct NoteRef {
+  uint32_t at, len, ms;
+};
+uint8_t* noteMem = nullptr;  // from here on the audio task's alone
+NoteRef noteRefs[NOTE_MAX];
+uint8_t noteCount = 0;
+uint32_t noteUsed = 0;
+std::atomic<bool> noteSendWanted{false}, noteDropWanted{false};
 
 // TEST MIC_SOURCE and MIC_PCM: 16 s of 16 kHz PCM16, written by the RX task and read, paced at the mic's speed, by the
 // audio task, which also clears it.
@@ -68,13 +83,14 @@ bool discarding = false;  // drop AUDIO_DOWN until the stopped reply's EOS
 std::atomic<bool> eosReceived{false};    // set by the RX task, cleared by the audio task
 std::atomic<uint8_t> flush{FLUSH_NONE};  // set by the RX task, cleared by the audio task
 std::atomic<bool> flushOpen{false};      // with a flush: frames of the reply were still arriving
+std::atomic<uint8_t> chimeWanted{CHIME_NONE};
 std::atomic<bool> stopWanted{false};     // the audio task asks the RX task to stop the reply
 // Audio task only
 bool active = false, buffering = true, starving = false, speakerOn = false;
 int nextChunk = 0;
 proto::Played stats = {};
 
-void sendUp(const int16_t* pcm, size_t samples, bool eos, bool reason = false) {
+void sendUp(const int16_t* pcm, size_t samples, bool eos, bool reason = false, bool note = false) {
   uint8_t enc[proto::ADPCM_HEADER + UP_SAMPLES / 2 + 1];
   const uint8_t* payload = nullptr;
   size_t len = 0;
@@ -83,7 +99,7 @@ void sendUp(const int16_t* pcm, size_t samples, bool eos, bool reason = false) {
     usblink::logf("uplink frame did not encode: dropped");
     return;
   }
-  uint8_t flags = (uint8_t)(codecBits | (eos ? (proto::F_EOS | (reason ? proto::F_REASON : 0)) : 0));
+  uint8_t flags = (uint8_t)(codecBits | (note ? proto::F_NOTE : 0) | (eos ? (proto::F_EOS | (reason ? proto::F_REASON : 0)) : 0));
   usblink::send(proto::T_AUDIO_UP, flags, payload, (uint16_t)len);
 }
 
@@ -107,7 +123,7 @@ void speakerOnNow() {
   M5.Mic.end();
   speakerOn = M5.Speaker.begin();
   if (!speakerOn) {
-    usblink::logf("speaker did not start; stopping the reply");
+    usblink::logf("speaker did not start");
     stopWanted.store(true);
     return;
   }
@@ -260,9 +276,99 @@ void keepPre(const int16_t* pcm) {
   if (preCount < PRE_CHUNKS) preCount++;
 }
 
-void sendPre() {
+void noteStatus() {
+  g_status.noteLeft = (uint8_t)(noteMem && noteCount < NOTE_MAX ? (NOTE_BYTES - noteUsed) / 32000u : 0);
+  g_status.noteAt = noteCount ? noteRefs[0].ms : 0;
+  g_status.notes = noteCount;
+}
+
+bool noteBegin() {
+  if (!noteMem || noteCount == NOTE_MAX || noteUsed >= NOTE_BYTES) return false;
+  noteRefs[noteCount] = {noteUsed, 0, (uint32_t)millis()};
+  return true;
+}
+
+// What there is no room for is not kept; the screen counts down to that moment.
+void noteAdd(const int16_t* pcm, size_t samples) {
+  if (!noteMem || noteCount == NOTE_MAX) return;
+  uint32_t n = (uint32_t)samples * 2;
+  if (n > NOTE_BYTES - noteUsed) n = NOTE_BYTES - noteUsed;
+  memcpy(noteMem + noteUsed, pcm, n);
+  noteUsed += n;
+  noteRefs[noteCount].len += n;
+  g_status.noteLeft = (uint8_t)((NOTE_BYTES - noteUsed) / 32000u);
+}
+
+void noteEnd() {
+  if (!noteMem || noteCount == NOTE_MAX) return;
+  if (noteRefs[noteCount].len < NOTE_MIN_BYTES) noteUsed = noteRefs[noteCount].at;
+  else noteCount++;
+  noteStatus();
+}
+
+// A copy of a take that the PC has after all.
+void noteForget() {
+  if (!noteMem || noteCount == NOTE_MAX) return;
+  noteUsed = noteRefs[noteCount].at;
+  noteStatus();
+}
+
+void noteDropOldest() {
+  if (!noteCount) return;
+  uint32_t gone = noteRefs[0].len;
+  memmove(noteMem, noteMem + gone, noteUsed - gone);
+  noteUsed -= gone;
+  noteCount--;
+  for (uint8_t i = 0; i < noteCount; i++) {
+    noteRefs[i] = noteRefs[i + 1];
+    noteRefs[i].at -= gone;
+  }
+  noteStatus();
+}
+
+// The oldest note, at three times the speed of speech. A key, a reply or a lost link cuts it short, and the PC asks again later.
+void noteSendOldest() {
+  if (!noteCount) return;
+  static int16_t buf[UP_SAMPLES];
+  const NoteRef n = noteRefs[0];
+  TickType_t last = xTaskGetTickCount();
+  uint32_t k = 0;
+  for (uint32_t at = 0; at < n.len; at += sizeof buf) {
+    if (talkOn.load() || ring.size() > 0 || flush.load() != FLUSH_NONE || !usblink::online()) {
+      sendUp(buf, 0, true, true, true);
+      return;
+    }
+    uint32_t len = n.len - at < sizeof buf ? n.len - at : (uint32_t)sizeof buf;
+    memcpy(buf, noteMem + n.at + at, len);
+    sendUp(buf, len / 2, at + sizeof buf >= n.len, false, true);
+    if (++k % 3 == 0) vTaskDelayUntil(&last, pdMS_TO_TICKS(20));
+  }
+}
+
+// Where a take goes. One for the PC is copied into the note memory as it is said (`spare`), so that it becomes a note when the link goes down in the
+// middle of it. With no room for the copy, nothing more is sent (`deaf`): the PC must not get the second half alone once it is back.
+struct Where {
+  bool note = false, spare = false, deaf = false;
+};
+
+void takeUp(const int16_t* pcm, size_t samples, bool eos, Where& to) {
+  if (!to.note && !to.deaf && !talkReason.load() && !usblink::online()) {
+    to.note = to.spare;
+    to.deaf = !to.spare;
+    usblink::logf(to.note ? "the link went down: this take is a note now" : "the link went down in the middle of a take");
+  }
+  if (to.note || to.spare) noteAdd(pcm, samples);
+  if (!to.note && !to.deaf) sendUp(pcm, samples, eos, eos && talkReason.load());
+}
+
+void takeDone(const Where& to) {
+  if (to.note) noteEnd();
+  else if (to.spare) noteForget();
+}
+
+void sendPre(Where& to) {
   int at = (preHead + PRE_CHUNKS - preCount) % PRE_CHUNKS;
-  for (int i = 0; i < preCount; i++) sendUp(pre[(at + i) % PRE_CHUNKS], UP_SAMPLES, false);
+  for (int i = 0; i < preCount; i++) takeUp(pre[(at + i) % PRE_CHUNKS], UP_SAMPLES, false, to);
   preCount = 0;
 }
 
@@ -275,7 +381,7 @@ void abandonTake(const char* why) {
   for (;;) {
     bool on = talkOn.load();
     if (talkCommitted.load()) {
-      sendUp(upBuf[0], 0, true, talkReason.load());
+      if (!talkNote.load()) sendUp(upBuf[0], 0, true, talkReason.load());
       break;
     }
     if (!on) break;
@@ -303,6 +409,7 @@ void talk() {
   preHead = preCount = 0;
   uint32_t t0 = millis();
   bool live = false;
+  Where to;
   bool ok = micRecord(upBuf[0]) && micRecord(upBuf[1]);
   int oldest = 0;
   while (ok) {
@@ -310,25 +417,34 @@ void talk() {
     bool committed = talkCommitted.load();
     if (committed && !live) {
       live = true;
-      sendPre();
+      to.note = talkNote.load();
+      if (!talkReason.load()) to.spare = noteBegin();
+      if (to.note && !to.spare) {
+        usblink::logf("no room for a note");
+        to.note = false;
+        to.deaf = true;
+      }
+      sendPre(to);
     }
     if (!on) break;
     ok = micRecord(upBuf[(oldest + 2) % UP_BUFS]);  // returns once upBuf[oldest] is full
     if (!ok) break;
     setLevel(upBuf[oldest], UP_SAMPLES);
-    if (live) sendUp(upBuf[oldest], UP_SAMPLES, false);
+    if (live) takeUp(upBuf[oldest], UP_SAMPLES, false, to);
     else keepPre(upBuf[oldest]);
     oldest = (oldest + 1) % UP_BUFS;
   }
   if (!ok) {
+    if (live) takeDone(to);
     abandonTake("mic stopped recording");
     return;
   }
   if (live) {
     uint32_t w0 = millis();
     while (micRecording() && millis() - w0 < 200) vTaskDelay(1);
-    sendUp(upBuf[oldest], UP_SAMPLES, false);
-    sendUp(upBuf[(oldest + 1) % UP_BUFS], UP_SAMPLES, true, talkReason.load());
+    takeUp(upBuf[oldest], UP_SAMPLES, false, to);
+    takeUp(upBuf[(oldest + 1) % UP_BUFS], UP_SAMPLES, true, to);
+    takeDone(to);
     g_status.takes++;
     g_status.lastTakeMs = millis() - t0;
   }
@@ -348,6 +464,70 @@ void pattern(uint16_t frames) {
   }
 }
 
+struct Note {
+  uint16_t hz, ms;  // 0 Hz is a rest
+};
+const size_t NOTES = 4;
+// ASK: Claude waits for a yes or a no. DONE: an answer. OTHER: an answer in a project that is not on the screen.
+// Three sets to choose from (Settings::tune). In each, ASK goes up and does not come to rest, DONE is over quickly and ERROR goes down, so that
+// a set can be changed without learning the sounds again.
+const Note CHIMES[ui::TUNES][CHIME_COUNT][NOTES] = {
+    {   // bell
+        {},
+        {{880, 90}, {0, 40}, {1175, 90}, {1480, 130}},
+        {{988, 80}, {1319, 120}},
+        {{440, 120}, {0, 30}, {330, 200}},
+        {{1175, 60}, {0, 60}, {1175, 60}},
+        {{1319, 40}},
+        {{523, 120}, {0, 60}, {392, 180}},
+    },
+    {   // wood: very short notes, as from something struck
+        {},
+        {{1047, 28}, {0, 90}, {1047, 28}, {1397, 34}},
+        {{784, 28}, {1047, 34}},
+        {{698, 34}, {0, 70}, {466, 60}},
+        {{1047, 26}, {0, 70}, {1047, 26}},
+        {{1397, 18}},
+        {{587, 34}, {0, 90}, {440, 50}},
+    },
+    {   // low: soft and long, for a quiet room
+        {},
+        {{392, 150}, {0, 30}, {523, 150}, {587, 200}},
+        {{440, 130}, {587, 180}},
+        {{349, 180}, {0, 30}, {262, 260}},
+        {{523, 100}, {0, 70}, {523, 100}},
+        {{587, 60}},
+        {{392, 160}, {0, 60}, {294, 240}},
+    },
+};
+const uint8_t CHIME_CH = 1;
+
+// Holds the task for the length of the sound, in steps short enough that a key or a reply is not kept waiting.
+const uint8_t CHIME_ALWAYS = 0x80;
+void playChime(uint8_t which) {
+  bool always = which & CHIME_ALWAYS;
+  which &= (uint8_t)~CHIME_ALWAYS;
+  uint8_t volume = g_status.chimeVolume.load();
+  if (which >= CHIME_COUNT || volume == 0 || (!always && g_status.quiet.load() && usblink::online())) return;
+  speakerOnNow();
+  if (!speakerOn) return;
+  M5.Speaker.setVolume(volume);
+  bool cut = false;
+  uint8_t tune = g_status.tune.load();
+  const Note* notes = CHIMES[tune < ui::TUNES ? tune : 0][which];
+  for (size_t i = 0; i < NOTES && notes[i].ms && !cut; i++) {
+    const Note& note = notes[i];
+    if (note.hz) M5.Speaker.tone(note.hz, note.ms, CHIME_CH, true);
+    for (uint32_t t0 = millis(); millis() - t0 < note.ms && !cut;) {
+      vTaskDelay(pdMS_TO_TICKS(5));
+      cut = talkOn.load() || ring.size() > 0 || flush.load() != FLUSH_NONE;
+    }
+  }
+  if (cut) M5.Speaker.stop(CHIME_CH);
+  else vTaskDelay(pdMS_TO_TICKS(60));
+  speakerOff();
+}
+
 void task(void*) {
   for (;;) {
     handleFlush();
@@ -357,9 +537,19 @@ void task(void*) {
       if (!talkCommitted.load() && speakerBusy()) vTaskDelay(pdMS_TO_TICKS(5));  // prepared with a reply playing: no spin
       else continue;
     }
+    if (noteDropWanted.exchange(false)) noteDropOldest();
+    if (noteSendWanted.load() && !speakerBusy()) {
+      noteSendWanted.store(false);
+      noteSendOldest();
+      continue;
+    }
     uint16_t n = patternFrames.exchange(0);
     if (n) {
       pattern(n);
+      continue;
+    }
+    if (chimeWanted.load() != CHIME_NONE && !speakerBusy() && !talkOn.load()) {
+      playChime(chimeWanted.exchange(CHIME_NONE));
       continue;
     }
     playStep();
@@ -381,6 +571,8 @@ bool begin() {
   if (mem) ring.attach(mem, RING_BYTES);
   uint8_t* fifo = (uint8_t*)heap_caps_malloc(INJECT_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (fifo) injectRing.attach(fifo, INJECT_BYTES);
+  noteMem = (uint8_t*)heap_caps_malloc(NOTE_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  noteStatus();
   xTaskCreatePinnedToCore(task, "audio", 8192, nullptr, 3, nullptr, 1);
   return mem != nullptr;
 }
@@ -388,17 +580,25 @@ bool begin() {
 void prepareTalk() {
   talkCommitted.store(false);
   talkReason.store(false);
+  talkNote.store(false);
   talkOn.store(true);
 }
 
-void commitTalk(bool reason) {
+void commitTalk(bool reason, bool note) {
   talkReason.store(reason);
+  talkNote.store(note);
   talkCommitted.store(true);
 }
 
 void endTalk() { talkOn.store(false); }
 
 bool replyBusy() { return g_status.playing.load() || ring.size() > 0; }
+
+void chime(uint8_t which, bool always) { chimeWanted.store((uint8_t)(which | (always ? CHIME_ALWAYS : 0))); }
+
+void sendNote() { noteSendWanted.store(true); }
+
+void dropNote() { noteDropWanted.store(true); }
 
 void requestStop() { stopWanted.store(true); }
 
@@ -419,6 +619,8 @@ void requestPattern(uint16_t frames) {
 void onHello() {
   upEncoder.reset();  // every link starts in PCM16: the bridge asks again if it wants ADPCM
   ledger.reset();
+  noteSendWanted.store(false);
+  noteDropWanted.store(false);  // what an old bridge asked for
   stopStream(FLUSH_RESET);
   discarding = false;
   micSource(false);  // a recording the old bridge pushed is of no use to a new one

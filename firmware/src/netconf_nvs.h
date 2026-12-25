@@ -23,6 +23,7 @@ struct Snapshot {
 void begin();
 // A NET request that came sealed: does it and writes the reply payload. Returns its length, or 0.
 size_t handle(const proto::NetMsg& m, uint8_t* out, size_t cap);
+bool wipe();  // every network and the relay, for `walkie lost`
 void snapshot(Snapshot& s);
 uint32_t generation();
 }  // namespace netconf

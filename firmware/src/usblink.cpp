@@ -9,6 +9,7 @@
 #include "crypto_mbedtls.h"
 #include "keystore_nvs.h"
 #include "netconf_nvs.h"
+#include "settings_nvs.h"
 #include "netlink.h"
 #include "proto/frame.h"
 #include "proto/gate.h"
@@ -97,7 +98,7 @@ void sayHello(uint32_t nonce, uint8_t transport) {
   uint8_t p[56];
   xSemaphoreTake(txLock, portMAX_DELAY);
   uint32_t nonceS = nonce ? gate.nonceS() : 0;
-  uint8_t flags = (uint8_t)(gate.helloFlags() | proto::HELLO_RELIABLE);
+  uint8_t flags = (uint8_t)(gate.helloFlags() | proto::HELLO_RELIABLE | proto::HELLO_MENU);
   xSemaphoreGive(txLock);
   size_t n = proto::buildHello(16000, 24000, handlers.ringBytes, millis(), nonce, nonceS, flags, WALKIE_VERSION, p, sizeof p);
   sendVia(transport, proto::T_HELLO, 0, p, (uint16_t)n);
@@ -114,6 +115,8 @@ void onPair(const proto::Frame& f) {
   xSemaphoreTake(txLock, portMAX_DELAY);
   proto::Gate::PairAction a = gate.onPair(f.payload, f.len, op);
   proto::Gate::PairReply denied = a == proto::Gate::PairAsk && !handlers.onPairRequest ? gate.answer(false) : proto::Gate::PairReply();
+  char code[8] = "";
+  if (a == proto::Gate::PairAsk && !gate.pairCode(code, sizeof code)) code[0] = 0;
   xSemaphoreGive(txLock);
   if (a == proto::Gate::PairReplyOk) {
     proto::Gate::PairReply ok = {true, proto::PAIR_OK, op};
@@ -121,7 +124,7 @@ void onPair(const proto::Frame& f) {
   } else if (denied.send) {
     sendPairReply(denied);
   } else if (a == proto::Gate::PairAsk) {
-    handlers.onPairRequest(op);
+    handlers.onPairRequest(op, code);
   }
 }
 
@@ -131,6 +134,22 @@ void onNet(const proto::Frame& f, bool sealed) {
   proto::NetMsg m;
   if (!sealed || !proto::parseNet(f.payload, f.len, m)) {
     g_status.rxRefused++;
+    return;
+  }
+  if (m.op == proto::NET_UNLOCK || m.op == proto::NET_WIPE) {
+    // `walkie lost`: the pairing key goes first, so that a wipe cut short has done what matters most. The link keeps the key it has in
+    // memory for the answer, and the restart ends that too.
+    bool wipe = m.op == proto::NET_WIPE;
+    bool ok = !wipe || (nvsKeyStore().erase() && netconf::wipe() && settings_nvs::wipe());
+    uint8_t r[3];
+    size_t len = ok ? proto::buildNetOk(m.op, r, sizeof r) : proto::buildNetErr(m.op, proto::NETERR_STORE, r, sizeof r);
+    if (len) send(proto::T_NET, 0, r, (uint16_t)len);
+    if (!wipe) {
+      if (handlers.onUnlock) handlers.onUnlock();
+    } else if (ok) {
+      delay(800);  // the answer goes out, over the relay too
+      esp_restart();
+    }
     return;
   }
   uint8_t p[200];  // the longest reply is a LIST: 2 + 4 x 33 + 1 + 63 = 198
@@ -148,6 +167,11 @@ void sendAck(uint16_t num) {
 bool deliver(const proto::Frame& f) {
   if (f.type == proto::T_UI) return !handlers.onUi || handlers.onUi(f.payload, f.len);
   if (f.type == proto::T_APPROVAL_REQ) return !handlers.onApprovalReq || handlers.onApprovalReq(f.payload, f.len);
+  if (f.type == proto::T_MENU) return !handlers.onMenu || handlers.onMenu(f.payload, f.len);
+  if (f.type == proto::T_ALARMS) return !handlers.onAlarms || handlers.onAlarms(f.payload, f.len);
+  if (f.type == proto::T_CODE) return !handlers.onCode || handlers.onCode(f.payload, f.len);
+  proto::TimeMsg t;
+  if (f.type == proto::T_TIME && proto::parseTime(f.payload, f.len, t) && handlers.onTime) handlers.onTime(f.payload, f.len);
   proto::Command c;
   if (f.type == proto::T_CMD && proto::parseCmd(f.payload, f.len, c) && handlers.onCommand) handlers.onCommand(c.op, c.arg);
   return true;
@@ -226,6 +250,10 @@ void onFrame(const proto::Frame& raw, uint8_t transport) {
     case proto::T_CMD:
     case proto::T_UI:
     case proto::T_APPROVAL_REQ:
+    case proto::T_MENU:
+    case proto::T_CODE:
+    case proto::T_ALARMS:
+    case proto::T_TIME:
       deliver(f);
       return;
     case proto::T_RELIABLE:
@@ -367,6 +395,13 @@ void pairAnswer(bool yes) { pairAnswerPending = yes ? 1 : 2; }
 bool online() {
   xSemaphoreTake(txLock, portMAX_DELAY);
   bool on = router.selector().online(millis());
+  xSemaphoreGive(txLock);
+  return on;
+}
+
+bool paired() {
+  xSemaphoreTake(txLock, portMAX_DELAY);
+  bool on = gate.paired();
   xSemaphoreGive(txLock);
   return on;
 }
