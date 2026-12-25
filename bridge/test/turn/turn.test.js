@@ -298,7 +298,7 @@ test('what they say is passed on as classified: a switch carries its project, a 
   await t.turn.close();
 });
 
-test('words Claude does not act on leave the screen where it was, not on CONFIRM', async () => {
+test('a sentence of which no words are left goes nowhere, and they are asked to say it again', async () => {
   const t = setup();
   t.take();
   await settle();
@@ -306,7 +306,8 @@ test('words Claude does not act on leave the screen where it was, not on CONFIRM
   await settle();
   t.waits.at(-1).resolve();
   await settle();
-  assert.equal(t.screen().state, UI_STATE.IDLE);
+  assert.deepEqual([t.screen().state, t.screen().text], [UI_STATE.REPLY, '没听清，再说一次。']);
+  assert.deepEqual(t.manager.handled, []);
   await t.turn.close();
 });
 

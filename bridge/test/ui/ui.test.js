@@ -57,7 +57,7 @@ test('an approval is sent as APPROVAL_REQ and shown over the screen', () => {
   ui.approval({ id: 7, tool: 'Bash', preview: 'rm -rf build' });
   assert.equal(link.sent.at(-1).type, TYPE.APPROVAL_REQ);
   assert.deepEqual(screen().approval, { id: 7, tool: 'Bash', preview: 'rm -rf build' });
-  assert.deepEqual(ui.current().approval, { id: 7, tool: 'Bash', preview: 'rm -rf build' });
+  assert.deepEqual(ui.current().approval, { id: 7, tool: 'Bash', preview: 'rm -rf build', risk: '' });
 });
 
 // The device takes any UI frame as the end of the approval, so a screen change while one is pending must not be sent.

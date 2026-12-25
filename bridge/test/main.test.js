@@ -74,12 +74,20 @@ test('holding the side key while Claude works stops it, and the S3 is told and s
 });
 
 test('a take nobody can hear is 没听清 on the S3 and nothing for Claude', async (t) => {
-  const w = await world(t, { adapters: [] });
+  const w = await world(t, { said: [] });
   w.s3.take(speechPcm);
   await until(() => w.s3.screens().some((s) => s.state === UI_STATE.ERROR), 'the error screen');
   assert.equal(w.shown(UI_STATE.ERROR).text, SAY_AGAIN);
   assert.equal(w.lines.some((l) => l.includes('[working]')), false);
   assert.ok(w.lines.some((l) => l.includes('[heard] nothing clear')), 'the console says nothing was clear');
+});
+
+test('with no key for speech recognition a take says so on the S3, and nothing goes to Claude', async (t) => {
+  const w = await world(t, { adapters: [] });
+  w.s3.take(speechPcm);
+  await until(() => w.s3.screens().some((s) => s.state === UI_STATE.ERROR), 'the error screen');
+  assert.equal(w.shown(UI_STATE.ERROR).text, '还没有语音识别的 key。在电脑上运行 walkie setup。');
+  assert.equal(w.lines.some((l) => l.includes('[working]')), false);
 });
 
 test('with no S3 on USB the bridge runs on, says so once, and closes cleanly', async (t) => {
@@ -221,7 +229,8 @@ test('the bridge serves the conversation page on 127.0.0.1, prints where, and ha
   assert.ok(w.lines.some((l) => l.endsWith(`[web] the conversation page is at ${url}`)));
   const page = await fetch(url);
   assert.equal(page.status, 200);
-  assert.ok((await page.text()).includes('复制交接记录'));
+  assert.ok((await page.text()).includes('/page.js'));
+  assert.ok((await (await fetch(`${url}words.js`)).text()).includes('复制交接记录'), 'its words come in a file of their own');
   const handoff = await fetch(`${url}handoff`);
   assert.deepEqual([handoff.status, await handoff.text()], [404, '这个项目还没有从电脑接过对话']);
 });
