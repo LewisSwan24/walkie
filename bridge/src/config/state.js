@@ -4,12 +4,15 @@
 // start. A failed save is reported the same way and the bridge goes on with what it has in memory.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setAside, unsaved } from './damaged.js';
+import { dataFile } from './home.js';
 
 export function defaultStateFile(env = process.env) {
-  return env.APPDATA ? path.join(env.APPDATA, 'walkie', 'state.json') : null;
+  return dataFile('state.json', env);
 }
 
 // What `claude --resume` is given. Claude's ids are UUIDs; anything shaped otherwise, or able to read as an option, is not one.
+const MAX_OWN = 40;
 export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{6,99}$/;
 
 // A pickup from the PC (the PC handoff spec, 4.1): the Code tab session it forked, the fork, and when.
@@ -22,6 +25,8 @@ export function createStateStore({ file = defaultStateFile(), report = () => {},
   let project = null;
   const sessions = new Map();
   const handoffs = new Map();
+  const own = new Map(); // project -> the ids walkie has talked in, the newest last
+  const prefs = new Map(); // small choices made while the bridge runs, such as the language
 
   if (file) {
     let text = null;
@@ -40,8 +45,14 @@ export function createStateStore({ file = defaultStateFile(), report = () => {},
         if (data?.handoffs !== null && typeof data?.handoffs === 'object' && !Array.isArray(data.handoffs)) {
           for (const [name, h] of Object.entries(data.handoffs)) if (validHandoff(h)) handoffs.set(name, { from: h.from, session: h.session, since: h.since });
         }
+        if (data?.own !== null && typeof data?.own === 'object' && !Array.isArray(data.own)) {
+          for (const [name, ids] of Object.entries(data.own)) if (Array.isArray(ids)) own.set(name, ids.filter((id) => typeof id === 'string' && SESSION_ID.test(id)).slice(-MAX_OWN));
+        }
+        if (data?.prefs !== null && typeof data?.prefs === 'object' && !Array.isArray(data.prefs)) {
+          for (const [name, v] of Object.entries(data.prefs)) if (['string', 'number', 'boolean'].includes(typeof v)) prefs.set(name, v);
+        }
       } catch {
-        report(`the state file ${file} is not valid JSON; starting without it`);
+        report(`the state file ${file} is not valid JSON; starting without it${setAside(file)}`);
       }
     }
   }
@@ -51,11 +62,12 @@ export function createStateStore({ file = defaultStateFile(), report = () => {},
     const temp = `${file}.tmp`;
     try {
       mkdir(path.dirname(file), { recursive: true });
-      const data = { project, sessions: Object.fromEntries(sessions), ...(handoffs.size ? { handoffs: Object.fromEntries(handoffs) } : {}) };
+      const data = { project, sessions: Object.fromEntries(sessions), ...(handoffs.size ? { handoffs: Object.fromEntries(handoffs) } : {}), ...(own.size ? { own: Object.fromEntries(own) } : {}), ...(prefs.size ? { prefs: Object.fromEntries(prefs) } : {}) };
       write(temp, `${JSON.stringify(data, null, 2)}\n`);
       rename(temp, file);
     } catch (err) {
       report(`cannot save the state file ${file} (${err.code ?? 'error'}); a restart will not remember this`);
+      unsaved(file, err);
     }
   }
 
@@ -70,10 +82,19 @@ export function createStateStore({ file = defaultStateFile(), report = () => {},
     setSession(name, id) {
       if (!SESSION_ID.test(id) || sessions.get(name) === id) return;
       sessions.set(name, id);
+      own.set(name, [...(own.get(name) ?? []).filter((other) => other !== id), id].slice(-MAX_OWN));
       save();
     },
+    // The conversations walkie itself has had in this project: these are carried on, any other is copied first.
+    ownSessions: (name) => [...(own.get(name) ?? []), ...(sessions.has(name) ? [sessions.get(name)] : [])],
     forgetSession(name) {
       if (sessions.delete(name)) save();
+    },
+    pref: (name) => prefs.get(name) ?? null,
+    setPref(name, value) {
+      if (prefs.get(name) === value) return;
+      prefs.set(name, value);
+      save();
     },
     handoff: (name) => handoffs.get(name) ?? null,
     setHandoff(name, h) {

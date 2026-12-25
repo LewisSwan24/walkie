@@ -1,12 +1,12 @@
 // API keys: %APPDATA%\walkie\keys.env, where an environment variable of the same name wins (spec 6.3).
 // The values are returned to the code that calls the providers and go nowhere else: not into errors, not into logs.
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
+import { dataFile } from './home.js';
 
 export const KEY_NAMES = ['OPENAI_API_KEY', 'GEMINI_API_KEY'];
 
 export function defaultKeysFile(env = process.env) {
-  return env.APPDATA ? path.join(env.APPDATA, 'walkie', 'keys.env') : null;
+  return dataFile('keys.env', env);
 }
 
 // The assignments in `text`, and how many lines were neither an assignment, blank nor a comment (a key pasted without

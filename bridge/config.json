@@ -1,7 +1,12 @@
 {
+  "language": "zh",
+  "openaiUrl": "https://api.openai.com/v1",
+  "editor": "vscode",
+  "systemVoice": true,
   "voice": "marin",
   "geminiVoice": "Kore",
   "ttsInstructions": "用自然、亲切、简洁的普通话说，语速稍快。",
+  "ttsInstructionsEn": "Speak naturally, warmly and briefly, a little fast.",
   "models": {
     "transcribe": "gpt-transcribe",
     "classify": "gpt-6-luna",
@@ -35,11 +40,31 @@
   "claude": {
     "command": ["claude"],
     "model": "claude-opus-5-5",
+    "models": ["opus", "sonnet", "haiku", "fable"],
     "idleMinutes": 60,
     "approvalTimeoutSec": 55,
+    "maxSessions": 3,
+    "backgroundIdleMinutes": 10,
     "prewarm": true
   },
+  "desktop": {
+    "onlyWhenAway": true,
+    "awaySeconds": 60,
+    "askSeconds": 120
+  },
+  "run": {
+    "reply": [],
+    "failure": [],
+    "request": [],
+    "question": []
+  },
+  "history": {
+    "keepDays": 30
+  },
   "web": {
-    "port": 8787
+    "port": 8787,
+    "phone": false,
+    "phonePort": 8788,
+    "phoneCanType": false
   }
 }

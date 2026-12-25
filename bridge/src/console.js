@@ -6,9 +6,12 @@ const indent = (text, by = '  ') => text.split('\n').map((line) => `${by}${line}
 
 // `out(line)` writes one line; `now()` is the clock. Nothing here knows about the screen or the speaker.
 export function createConsole({ out = (line) => console.log(line), now = () => new Date() } = {}) {
+  const taps = new Set();
   const log = (line) => {
     const t = now();
-    out(`${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} ${line}`);
+    const all = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} ${line}`;
+    out(all);
+    for (const fn of taps) fn(all);
   };
 
   // What Claude answered: kind 'reply' or 'compact' (the manager's `reply` event).
@@ -34,13 +37,13 @@ export function createConsole({ out = (line) => console.log(line), now = () => n
   // Prints what the manager, the approvals queue and the link say. `manager` and `approvals` have `on(name, fn)`; `link` is an
   // EventEmitter.
   function attach({ manager, approvals, link }) {
-    manager.on('working', (w) => log(`[working] ${w.tool ? `${w.tool}${w.summary ? `: ${w.summary}` : ''}` : 'thinking'}`));
+    manager.on('working', (w) => log(`[working] ${w.background ? `${w.project}: ` : ''}${w.tool ? `${w.tool}${w.summary ? `: ${w.summary}` : ''}` : 'thinking'}`));
     manager.on('reply', reply);
-    manager.on('notice', (n) => log(`[notice] ${n.kind}: ${n.text}`));
-    manager.on('failure', (f) => log(`[failure] ${f.kind}: ${f.message}`));
+    manager.on('notice', (n) => log(`[notice] ${n.background ? `${n.project}: ` : ''}${n.kind}: ${n.text}`));
+    manager.on('failure', (f) => log(`[failure] ${f.background ? `${f.project}: ` : ''}${f.kind}: ${f.message}`));
     manager.on('project', (p) => log(`[project] ${p.name}`));
     approvals.on('show', (r) => {
-      log(`[approval] #${r.id} ${r.tool}`);
+      log(`[approval] #${r.id} ${r.project ? `${r.project}: ` : ''}${r.tool}`);
       for (const line of indent(r.preview, '    ')) out(line);
     });
     approvals.on('clear', (c) => log(`[approval] #${c.id} ${c.outcome}`));
@@ -50,5 +53,5 @@ export function createConsole({ out = (line) => console.log(line), now = () => n
     link.on('down', (reason) => log(`[link] down: ${reason}`));
   }
 
-  return { log, reply, heard, attach };
+  return { log, reply, heard, attach, tap: (fn) => taps.add(fn) };
 }

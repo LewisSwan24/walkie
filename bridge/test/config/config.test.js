@@ -33,7 +33,7 @@ test('the spec numbers are the defaults', () => {
 });
 
 test('the claude defaults are the ones measured with the real claude on 1 Oct 2026', () => {
-  assert.deepEqual(DEFAULT_CONFIG.claude, { command: ['claude'], model: 'claude-opus-5-5', idleMinutes: 60, approvalTimeoutSec: 55, prewarm: true });
+  assert.deepEqual(DEFAULT_CONFIG.claude, { command: ['claude'], model: 'claude-opus-5-5', models: ['opus', 'sonnet', 'haiku', 'fable'], idleMinutes: 60, approvalTimeoutSec: 55, maxSessions: 3, backgroundIdleMinutes: 10, prewarm: true });
   assert.ok(DEFAULT_CONFIG.claude.approvalTimeoutSec < 60, "claude's MCP client drops a pending request at about 60 s");
 });
 
@@ -54,7 +54,7 @@ test('a file overrides single settings and leaves the rest alone', () => {
 
 test('the claude settings can be overridden, the command as a list', () => {
   const c = loadConfig(fileWith({ claude: { command: ['node', 'fake-claude.js'], model: 'claude-sonnet-5-5', prewarm: false, idleMinutes: 5 } }));
-  assert.deepEqual(c.claude, { command: ['node', 'fake-claude.js'], model: 'claude-sonnet-5-5', idleMinutes: 5, approvalTimeoutSec: 55, prewarm: false });
+  assert.deepEqual(c.claude, { command: ['node', 'fake-claude.js'], model: 'claude-sonnet-5-5', models: DEFAULT_CONFIG.claude.models, idleMinutes: 5, approvalTimeoutSec: 55, maxSessions: 3, backgroundIdleMinutes: 10, prewarm: false });
 });
 
 test('a setting the code does not know is an error that names it', () => {
@@ -102,8 +102,8 @@ test('an unreadable config file is an error', () => {
   assert.throws(() => loadConfig({ file: 'C:/x/config.json', read }), /cannot read the config file C:\/x\/config\.json \(EACCES\)/);
 });
 
-test('the live page is on port 8787 unless set; 0 means any free port, and a port that is not one is refused', () => {
-  assert.deepEqual(DEFAULT_CONFIG.web, { port: 8787 });
+test('the live page is on port 8787 unless set, and closed to phones; 0 means any free port, and a port that is not one is refused', () => {
+  assert.deepEqual(DEFAULT_CONFIG.web, { port: 8787, phone: false, phonePort: 8788, phoneCanType: false });
   const withPort = (port) => loadConfig({ read: () => JSON.stringify({ web: { port } }) });
   assert.equal(withPort(0).web.port, 0);
   assert.equal(withPort(9000).web.port, 9000);

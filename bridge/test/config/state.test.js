@@ -43,7 +43,7 @@ test('the project and the session ids survive a restart, and the folder is made 
   assert.equal(again.sessionId('walkie'), ID_A);
   assert.equal(again.sessionId('on-the-beat'), ID_B);
   assert.equal(again.sessionId('other'), null);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { project: 'walkie', sessions: { walkie: ID_A, 'on-the-beat': ID_B } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { project: 'walkie', sessions: { walkie: ID_A, 'on-the-beat': ID_B }, own: { walkie: [ID_A], 'on-the-beat': [ID_B] } });
   assert.deepEqual(readdirSync(path.join(dir, 'walkie')), ['state.json'], 'no temporary file is left');
 });
 

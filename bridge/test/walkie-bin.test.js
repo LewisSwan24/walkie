@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,15 @@ const FAKE_CLAUDE = fileURLToPath(new URL('./claude/fake-claude.js', import.meta
 
 // The real bin in a private %APPDATA% (no keys, no state of the real bridge), with nothing that could reach a provider or the S3.
 // WALKIE_PROJECTS: a throwaway projects file (test/helpers/projects-file.js), since a fresh clone has no bridge/projects.json.
-const env = (appdata) => ({ ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '' });
+// The language is English there, as they would have chosen it: what the commands say is quoted below.
+const env = (appdata) => {
+  const state = path.join(appdata, 'walkie', 'state.json');
+  if (!existsSync(state)) {
+    mkdirSync(path.dirname(state), { recursive: true });
+    writeFileSync(state, JSON.stringify({ project: null, sessions: {}, prefs: { language: 'en' } }));
+  }
+  return { ...process.env, APPDATA: appdata, WALKIE_PROJECTS: projectsFile(), OPENAI_API_KEY: '', GEMINI_API_KEY: '' };
+};
 
 function run(...args) {
   const appdata = mkdtempSync(path.join(tmpdir(), 'walkie-bin-'));
@@ -33,11 +41,11 @@ test('a flag it does not know, or a word it has no use for, stops it with exit 2
   }
 });
 
-test('--help and -h print the usage and exit 0, before any key is loaded or any port opened', () => {
+test('--help and -h print the commands and exit 0, before any key is loaded or any port opened', () => {
   for (const flag of ['--help', '-h']) {
     const r = run(flag);
     assert.equal(r.status, 0, flag);
-    assert.match(r.out, /^usage: node bridge\/bin\/walkie\.js/, flag);
+    assert.match(r.out, /walkie help --all/, flag);
     assert.equal(r.err, '', flag);
   }
 });
