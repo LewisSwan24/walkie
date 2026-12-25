@@ -659,15 +659,15 @@ test('failureTone is a short, soft, even-length tone that starts and ends at sil
   assert.equal(pcm.readInt16LE(pcm.length - 2), 0);
 });
 
-test('createAdapters builds the providers that have a key, OpenAI first, on the fetch it is given', async () => {
+test('createAdapters builds the providers that have a key, OpenAI first, on the fetch it is given, and the PC\'s own voice last', async () => {
   const fetch = fakeFetch(() => jsonResponse({ choices: [{ message: { content: answer('stop') } }] }));
   const both = createAdapters({ keys: { OPENAI_API_KEY: 'k-openai', GEMINI_API_KEY: 'k-gemini' }, config: DEFAULT_CONFIG, fetch });
-  assert.deepEqual(both.map((a) => a.name), ['openai', 'gemini']);
+  assert.deepEqual(both.map((a) => a.name), ['openai', 'gemini', 'system']);
   await both[0].classify('x', { prompt: 'p' });
   assert.equal(fetch.calls[0].init.headers.authorization, 'Bearer k-openai');
-  assert.deepEqual(createAdapters({ keys: { GEMINI_API_KEY: 'k' }, config: DEFAULT_CONFIG, fetch }).map((a) => a.name), ['gemini']);
-  assert.deepEqual(createAdapters({ keys: { OPENAI_API_KEY: 'k' }, config: DEFAULT_CONFIG, fetch }).map((a) => a.name), ['openai']);
-  assert.deepEqual(createAdapters({ keys: {}, config: DEFAULT_CONFIG, fetch }), []);
+  assert.deepEqual(createAdapters({ keys: { GEMINI_API_KEY: 'k' }, config: DEFAULT_CONFIG, fetch }).map((a) => a.name), ['gemini', 'system']);
+  assert.deepEqual(createAdapters({ keys: { OPENAI_API_KEY: 'k' }, config: DEFAULT_CONFIG, fetch }).map((a) => a.name), ['openai', 'system']);
+  assert.deepEqual(createAdapters({ keys: {}, config: { ...DEFAULT_CONFIG, systemVoice: false }, fetch }), []);
 });
 
 test('a transcript of nothing but punctuation is 没听清 too, and goes nowhere', async () => {

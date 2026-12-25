@@ -4,8 +4,11 @@ import { decodeWav } from '../audio/wav.js';
 import { hearSchema, parseAnswer } from '../intent/intent.js';
 import { SpeechError, isAbort, redact } from './errors.js';
 
+import { inChinese } from './tongue.js';
+import { geminiVoiceFor } from './voices.js';
+
 export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
-const SPEAK_STYLE = '用自然、简洁、语速稍快的普通话说：';
+const speakStyle = (text) => (inChinese(text) ? '用自然、简洁、语速稍快的普通话说：' : 'Say naturally, briefly and a little fast: ');
 const SPEAK_RATE = 24000;
 
 export function createGemini({ key, config, fetch: doFetch = globalThis.fetch, baseUrl = GEMINI_URL }) {
@@ -71,15 +74,15 @@ export function createGemini({ key, config, fetch: doFetch = globalThis.fetch, b
 
     // The whole reply, as one chunk of 24 kHz mono PCM16: Gemini does not stream it. Nothing is requested until the
     // chunk is asked for.
-    async *speak(text, { signal } = {}) {
+    async *speak(text, { signal, voice = null } = {}) {
       const reply = await generate(
         'speak',
         config.models.geminiTts,
         {
-          contents: [{ role: 'user', parts: [{ text: SPEAK_STYLE + text }] }],
+          contents: [{ role: 'user', parts: [{ text: speakStyle(text) + text }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.geminiVoice } } },
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice ? geminiVoiceFor(voice) : config.geminiVoice } } },
           },
         },
         signal,

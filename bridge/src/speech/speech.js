@@ -11,17 +11,24 @@ import { DeadlineError, withDeadline } from './deadline.js';
 import { SpeechError, abortError, isAbort, redact } from './errors.js';
 import { createGemini } from './gemini.js';
 import { applyLoudness } from './loudness.js';
-import { createOpenAI } from './openai.js';
+import { applyTempo } from './tempo.js';
+import { createOpenAI, OPENAI_URL } from './openai.js';
+import { createSystemVoice } from './system.js';
+import { simplified } from '../intent/script.js';
 
 const CLIP_RATE = 16000; // what the S3 records
 const CLIP_BYTES_PER_MS = (CLIP_RATE * 2) / 1000;
 const REPLY_RATE = 24000; // what the S3 plays
 
-// The providers that have a key, in the order they are tried: OpenAI first, Gemini as the fallback.
+// The providers that have a key, in the order they are tried: OpenAI first, Gemini as the fallback, and to speak the computer's own voice
+// after both. A server of their own that speaks OpenAI's language (config.openaiUrl) may want no key.
 export function createAdapters({ keys, config, fetch }) {
   const adapters = [];
-  if (keys.OPENAI_API_KEY) adapters.push(createOpenAI({ key: keys.OPENAI_API_KEY, config, fetch }));
+  const url = (config.openaiUrl ?? OPENAI_URL).replace(/\/+$/, '');
+  if (keys.OPENAI_API_KEY || url !== OPENAI_URL) adapters.push(createOpenAI({ key: keys.OPENAI_API_KEY ?? 'none', config, fetch, baseUrl: url }));
   if (keys.GEMINI_API_KEY) adapters.push(createGemini({ key: keys.GEMINI_API_KEY, config, fetch }));
+  const system = config.systemVoice ? createSystemVoice() : null;
+  if (system) adapters.push(system);
   return adapters;
 }
 
@@ -56,7 +63,8 @@ async function nextAudio(it) {
 
 // adapters: from createAdapters (or fakes in tests). log(line) is told which candidate failed and why, and what is
 // being skipped; now() is the clock the skip windows run on.
-export function createSpeech({ adapters, config, projects, log = () => {}, now = () => Date.now() }) {
+// vocabulary: their own words (vocabulary.js), or none. kept: the sound of short lines (kept.js), or none.
+export function createSpeech({ adapters, config, projects, vocabulary = null, kept = null, log = () => {}, now = () => Date.now() }) {
   const skipped = new Map(); // candidate key -> {until: the time it is tried again, label}
   const ready = (key) => (skipped.get(key)?.until ?? 0) <= now();
 
@@ -86,13 +94,20 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
 
   // One try of one candidate under its time limit: {value} or {reason}. The caller giving up is thrown on, because
   // nothing failed.
+  // The steps whose provider last said that the key is no good. Gemini answers 400 to a wrong one.
+  const refused = new Set();
+  const keyRefused = (err) => err?.status === 401 || err?.status === 403 || (err?.status === 400 && /api key/i.test(err.message));
+
   async function attempt(key, label, ms, { signal, only }, run) {
     try {
       const value = await withDeadline(ms, signal, run);
+      refused.delete(key);
       if (!only) skipped.delete(key); // it answered: whatever kept it out is over
       return { value };
     } catch (err) {
       if (isAbort(err)) throw err;
+      if (keyRefused(err)) refused.add(key);
+      else refused.delete(key);
       const reason = describe(err, label);
       fail(key, label, reason, only);
       return { reason };
@@ -122,7 +137,7 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
         if (!usable(a, key, only, force)) continue;
         const ms = Math.round(a.limits.transcribeBaseMs + config.transcribeClipFraction * clipMs);
         const tried = Boolean(empty);
-        const r = await attempt(key, `${a.name} transcribe`, ms, ask, (signal) => a.transcribe(wav, { prompt: transcriptionPrompt(projects), signal }));
+        const r = await attempt(key, `${a.name} transcribe`, ms, ask, (signal) => a.transcribe(wav, { prompt: transcriptionPrompt(projects, vocabulary?.names()), signal }));
         if ('value' in r) {
           const heard = settle({ transcript: String(r.value ?? '').trim(), by: a.name });
           if (heard) return heard;
@@ -132,7 +147,7 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
           if (empty?.by === a.name) break; // its next model is no second opinion
           const key = `${a.name}:hear:${model}`;
           if (!usable(a, key, only, force)) continue;
-          const prompt = hearPrompt({ projects, currentProject, busy, classify });
+          const prompt = hearPrompt({ projects, currentProject, busy, classify, own: vocabulary?.names() });
           const tried = Boolean(empty);
           const r = await attempt(key, `${a.name} hear (${model})`, a.limits.hearMs, ask, (signal) => a.hear(wav, { prompt, classify, model, signal }));
           if ('value' in r) {
@@ -175,12 +190,12 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
   }
 
   // Asks one provider to speak and waits for its first audio: {audio}, an async iterable of PCM16 chunks, or {reason}.
-  async function open(a, key, text, { signal, only }) {
+  async function open(a, key, text, { signal, only, voice }) {
     const label = `${a.name} speak`;
     const ac = new AbortController();
     const stop = () => ac.abort();
     signal?.addEventListener('abort', stop, { once: true }); // the caller's stop reaches the request
-    const it = a.speak(text, { signal: ac.signal })[Symbol.asyncIterator]();
+    const it = a.speak(text, { signal: ac.signal, voice })[Symbol.asyncIterator]();
     const release = () => {
       signal?.removeEventListener('abort', stop);
       ac.abort();
@@ -249,6 +264,10 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
       }
       if (!hasWords(heard.transcript) || isFiller(heard.transcript)) return { status: 'unclear', reason: 'empty', transcript: '' };
       const transcribed = now();
+      if (vocabulary) {
+        heard.transcript = vocabulary.fix(simplified(heard.transcript));
+        if (typeof heard.answer?.text === 'string') heard.answer = { ...heard.answer, text: vocabulary.fix(heard.answer.text) };
+      }
       try {
         onTranscript?.(heard.transcript);
       } catch (err) {
@@ -258,6 +277,14 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
       if (!classify) return { ...base, intent: null, project: null, text: heard.transcript, classifiedBy: null, ms: { transcribe: transcribed - started, classify: null } };
       const verdict = await classifyText(heard.transcript, { currentProject, busy, only, signal, answer: heard.answer, by: heard.by });
       return { ...base, ...verdict, ms: { transcribe: transcribed - started, classify: now() - transcribed } };
+    },
+
+    // Why nobody can transcribe when that is no matter of waiting: 'no-key' when none is set up, 'refused' when every provider turned its key down. Null
+    // when it may work again by itself.
+    deaf() {
+      const steps = adapters.filter((a) => a.transcribe || a.hear).map((a) => `${a.name}:${a.transcribe ? 'transcribe' : 'hear'}`);
+      if (!steps.length) return 'no-key';
+      return steps.every((s) => [...refused].some((key) => key.startsWith(s))) ? 'refused' : null;
     },
 
     // The intent of a transcript that is already text: {intent, project, text, classifiedBy}.
@@ -273,20 +300,28 @@ export function createSpeech({ adapters, config, projects, log = () => {}, now =
     // skipped and the next is tried; one that fails after it ends the reply with an error, because a second voice
     // in the middle of a sentence is worse than a short reply. Rejects with kind 'unavailable' when nobody can speak:
     // show the text, and play failureTone().
-    async say(text, { only = null, signal } = {}) {
+    async say(words, { only = null, signal, voice = null } = {}) {
+      const text = vocabulary ? vocabulary.read(words) : words;
       if (!String(text ?? '').trim()) throw new TypeError('say needs some text to speak');
       if (signal?.aborted) throw abortError();
+      const loud = (audio) => applyLoudness(applyTempo(audio, config.speed ?? 1, REPLY_RATE), config.loudness, REPLY_RATE);
       const reasons = [];
-      const force = soonest(adapters.filter((a) => a.speak).map((a) => `${a.name}:speak`), only, 'speaking');
-      for (const a of adapters) {
-        if (!a.speak) continue;
+      // Their choice on the page (voices.js) may put the computer's own voice first.
+      const speakers = adapters.filter((a) => a.speak);
+      if (config.speakWith === 'system') speakers.sort((a, b) => (b.name === 'system') - (a.name === 'system'));
+      // Kept in the voice of the one that speaks first. Another that stood in for it is not kept, or its voice would come back later.
+      const line = JSON.stringify([speakers[0]?.name, voice, config.voice, config.geminiVoice, config.ttsInstructions, config.ttsInstructionsEn, text]);
+      const had = only ? null : kept?.get(line);
+      if (had) return { provider: speakers[0].name, audio: loud(had) };
+      const force = soonest(speakers.map((a) => `${a.name}:speak`), only, 'speaking');
+      for (const a of speakers) {
         const key = `${a.name}:speak`;
         if (!usable(a, key, only, force)) {
           if (!only) reasons.push(`${a.name} speak is being skipped after an earlier failure`);
           continue;
         }
-        const opened = await open(a, key, text, { signal, only });
-        if (opened.audio) return { provider: a.name, audio: applyLoudness(opened.audio, config.loudness, REPLY_RATE) };
+        const opened = await open(a, key, text, { signal, only, voice });
+        if (opened.audio) return { provider: a.name, audio: loud(kept && !only && a === speakers[0] ? kept.pass(line, text, opened.audio) : opened.audio) };
         reasons.push(opened.reason);
       }
       throw new SpeechError(`no provider could speak: ${reasons.join('; ') || 'none is set up for speaking'}`, { kind: 'unavailable', step: 'speak' });

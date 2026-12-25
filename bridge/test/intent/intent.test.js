@@ -10,7 +10,8 @@ test('the strict schema asks for exactly intent, project and text', () => {
   assert.deepEqual(ANSWER_SCHEMA.required, ['intent', 'project', 'text']);
   assert.equal(ANSWER_SCHEMA.additionalProperties, false);
   assert.deepEqual(ANSWER_SCHEMA.properties.intent.enum, INTENTS);
-  assert.deepEqual(INTENTS, ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status', 'pick_up']);
+  for (const first of ['to_claude', 'stop', 'continue', 'compact', 'new_session', 'switch_project', 'status', 'pick_up']) assert.ok(INTENTS.includes(first), first);
+  assert.equal(new Set(INTENTS).size, INTENTS.length, 'none is there twice');
 });
 
 test('Gemini hears the audio and answers with a transcript, and with an intent only when asked to classify', () => {

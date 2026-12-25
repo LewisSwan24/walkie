@@ -4,6 +4,8 @@
 import { ANSWER_SCHEMA } from '../intent/intent.js';
 import { SpeechError, isAbort, redact } from './errors.js';
 
+import { inChinese } from './tongue.js';
+
 export const OPENAI_URL = 'https://api.openai.com/v1';
 
 export function createOpenAI({ key, config, fetch: doFetch = globalThis.fetch, baseUrl = OPENAI_URL }) {
@@ -86,17 +88,17 @@ export function createOpenAI({ key, config, fetch: doFetch = globalThis.fetch, b
 
     // 24 kHz mono PCM16 as it arrives. Nothing is requested until the first chunk is asked for, and letting go of the
     // iterator cancels the request.
-    async *speak(text, { signal } = {}) {
+    async *speak(text, { signal, voice = null } = {}) {
       const res = await call('speak', '/audio/speech', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         signal,
         body: JSON.stringify({
           model: config.models.tts,
-          voice: config.voice,
+          voice: voice ?? config.voice,
           input: text,
           response_format: 'pcm',
-          instructions: config.ttsInstructions,
+          instructions: inChinese(text) ? config.ttsInstructions : (config.ttsInstructionsEn ?? config.ttsInstructions),
         }),
       });
       if (!res.body) throw fail('speak', 'the reply has no audio', { kind: 'bad-response' });

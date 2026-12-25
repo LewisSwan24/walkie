@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { INTENTS } from '../../src/intent/intent.js';
 import { classifyPrompt, hearPrompt, transcriptionPrompt } from '../../src/intent/prompts.js';
 import { SET_PROJECTS } from '../fixtures/utterances.js';
 
@@ -16,7 +17,7 @@ test('the transcription prompt lists every project name and alias and the techni
 test('the classification prompt carries the rule, the project table and the state', () => {
   const p = classifyPrompt({ projects, currentProject: 'walkie', busy: true });
   assert.ok(p.includes('only when the WHOLE utterance is that command'));
-  assert.ok(p.includes('intent is one of: to_claude, stop, continue, compact, new_session, switch_project, status, pick_up.'));
+  assert.ok(p.includes(`intent is one of: ${INTENTS.join(', ')}.`));
   assert.ok(p.includes('Projects (name: aliases): on-the-beat: 手环项目, on the beat; verbatim; fencepost; walkie: 语音助手.'));
   assert.ok(p.includes('Current project: walkie. Claude is working.'));
   assert.ok(classifyPrompt({ projects }).includes('Current project: none. Claude is idle.'));
