@@ -27,6 +27,7 @@ Before encoding, a frame (the envelope) is, with every integer little endian:
 | 0 | EOS, end of stream: the last frame of an AUDIO_UP take or an AUDIO_DOWN reply. Its payload may be empty. |
 | 1-2 | Audio codec of an AUDIO_UP or AUDIO_DOWN frame. 0 is PCM16, little endian, mono; 1 is IMA-ADPCM (see Audio codec); 2 and 3 are reserved. |
 | 3 | REASON, on the EOS frame of an AUDIO_UP take only: the take was recorded while an APPROVAL was on screen, to give the reason for denying it (see APPROVAL). |
+| 4 | NOTE, on every frame of an AUDIO_UP take that is a note: see Notes. |
 | 7 | Sealed: the payload is `counter, ciphertext, tag` (see Sealed frames). |
 
 All other bits are 0.
@@ -68,6 +69,12 @@ A receiver decodes an audio frame by its codec flag, so nothing is negotiated. `
 | 0x21 | BUTTON | S3 to PC | u8 event: see BUTTON |
 | 0x22 | APPROVAL_REQ | PC to S3 | u16 id, u8 tool_len, tool, preview: see APPROVAL |
 | 0x23 | APPROVAL_RES | S3 to PC | u16 id, u8 verdict, u8 reason_follows: see APPROVAL |
+| 0x24 | MENU | PC to S3 | a list to choose from: see MENU |
+| 0x25 | MENU_RES | S3 to PC | u16 id, u8 kind, u8 index: see MENU |
+| 0x26 | TIME | PC to S3 | u32 seconds since 1970, i16 minutes the PC's clock is ahead of UTC |
+| 0x27 | DEVICE | S3 to PC | how the S3 is: see DEVICE |
+| 0x28 | CODE | PC to S3 | u8 title_len, title, then a text of 1 to 190 bytes: see CODE |
+| 0x29 | ALARMS | PC to S3 | up to 8 of `u32 seconds since 1970, u8 len, text`, at most 48 bytes of text: the reminders that are due next. The S3 rings for one only when no PC is there at the time. A new frame replaces the last, an empty one clears it |
 | 0x30 | CMD | PC to S3 | u8 op, then its argument |
 | 0x31 | TEST | PC to S3, and SNAP chunks S3 to PC | u8 op, then its arguments |
 | 0x32 | PAIR | both | u8 op, then its argument: see Pairing |
@@ -82,7 +89,7 @@ A receiver ignores types it does not know.
 
 - PC to S3: `u8 proto (1), u32 nonce, u8 flags`. Bit 0 of flags: this PC takes RELIABLE frames. A bridge from before them sends no flags byte, which means 0; firmware from before them reads the first five bytes and no further. The PC picks a new non-zero nonce for each handshake, sends HELLO when it opens the port, and repeats it once a second until the S3 answers. On every PC HELLO the S3 starts the link over: seq counting, credit, and any reply it was playing, which it drops without a PLAYED.
 - S3 to PC: `u8 proto (1), u8 reserved (0), u16 up_rate (16000), u16 down_rate (24000), u32 ring_bytes, u32 uptime_ms, u32 nonce`, then the firmware version as UTF-8 to the end of the payload. In an answer, the nonce is the one from the PC's HELLO; in the HELLO the S3 sends at boot, it is 0.
-- S3 to PC, proto 2 (a walkie that can seal frames): the same fields, then `u32 nonceS` and `u8 flags` before the version string. `nonceS` is the S3's fresh random half of the session keys. Flags: bit 0 set when the S3 is paired, bit 1 set when it takes ADPCM (see Audio codec), bit 2 set when it takes RELIABLE frames. The S3 answers a PC HELLO with proto 2 and starts a new session (keys from the PC's nonce and its `nonceS`, counters at 0) at every HELLO it gets, so a repeated HELLO gives a second answer with another `nonceS`.
+- S3 to PC, proto 2 (a walkie that can seal frames): the same fields, then `u32 nonceS` and `u8 flags` before the version string. `nonceS` is the S3's fresh random half of the session keys. Flags: bit 0 set when the S3 is paired, bit 1 set when it takes ADPCM (see Audio codec), bit 2 set when it takes RELIABLE frames, bit 3 set when it takes MENU, TIME, CODE and the CMD ops from 7 on; the bridge sends none of those to an S3 without it. The S3 answers a PC HELLO with proto 2 and starts a new session (keys from the PC's nonce and its `nonceS`, counters at 0) at every HELLO it gets, so a repeated HELLO gives a second answer with another `nonceS`.
 - A PC with no key takes a proto 2 answer that says unpaired exactly like a proto 1 answer: plain frames. It refuses a paired S3 and says to run `walkie pair`.
 - A PC with a key accepts only an answer that says paired, and then derives the session keys from its nonce and `nonceS`. The link is not ready yet: it becomes ready when the first frame from the S3 opens under those keys (any frame; the PC also sends a sealed PING at once), because only an S3 that holds the same key can make one. HELLO goes on every second until then; if nothing has opened after 3 s the PC says the key is probably wrong. An answer that says unpaired, or proto 1, is refused with a message to run `walkie pair`. Once the link is ready, a further answer with the same nonce starts a new session on the new `nonceS` and sets the credit to 0 again.
 - The PC ignores every frame until an S3 HELLO that carries its current nonce. That HELLO makes the link ready and sets the PC's credit to 0. A second answer with the same nonce (to a repeated HELLO) sets the credit to 0 again, because the S3 started over again. Once the link is ready, a HELLO with nonce 0 means the S3 restarted: the reply being sent fails, and the PC shakes hands again with a new nonce. Any other HELLO was queued before the PC opened the port, and is ignored. The S3's USB port holds output until someone reads it, so a stale HELLO from boot is normal.
@@ -99,6 +106,7 @@ A frame can be lost on the way. For most types that is harmless or already dealt
 |---|---|
 | APPROVAL_REQ, APPROVAL_RES | without one of them the tool call waits until the bridge denies it after 55 s |
 | BUTTON, CMD | a key press or a command that nobody repeats |
+| MENU, MENU_RES, TIME, CODE | a list, a choice, the time or a code that is sent once |
 | UI | the screen stays wrong until the next change |
 | PLAYED | the next reply waits for it |
 | TAKE_END | a recording that does not end is thrown away |
@@ -107,11 +115,11 @@ Everything else goes out once, as before: a lost AUDIO frame costs 20 ms; PING a
 
 - **Who may send it.** Only an end whose peer said in its HELLO that it takes RELIABLE frames. Without that the same messages go in plain frames of their own type, as in every version before, and both ends always accept those. RELIABLE is a type of its own and not a flag, so an end that does not know it ignores it instead of misreading it.
 - **Sending.** Each end numbers its messages, going up by 1 and wrapping at 65536. One message is on its way at a time and the others wait, so they arrive in the order they were sent; that matters because a UI frame ends an approval. It is sent again 200 ms after the first copy, then after 400, 800 and every 1000 ms. After 5 s it is given up, which is logged, and the next one has its turn.
-- **Receiving.** A message is new when its number is ahead of the last one taken (by less than 32768), or when it is the first since the handshake. A new one is acted on. Every RELIABLE frame is answered with an ACK of its number, new or not, because what was lost may have been the ACK. There is one exception: the S3 does not confirm a UI or APPROVAL_REQ it has no room for, so that it comes again. A type that may not travel this way is confirmed and ignored.
+- **Receiving.** A message is new when its number is ahead of the last one taken (by less than 32768), or when it is the first since the handshake. A new one is acted on. Every RELIABLE frame is answered with an ACK of its number, new or not, because what was lost may have been the ACK. There is one exception: the S3 does not confirm a UI, APPROVAL_REQ, MENU or CODE it has no room for, so that it comes again. A type that may not travel this way is confirmed and ignored.
 - **A handshake.** Messages belong to the PC's HELLO nonce. A HELLO with a new nonce makes both ends drop what is waiting and forget the last number taken: an answer given to one bridge must never reach another, whose approvals may carry the same ids. After it the bridge sends the current screen or approval again. A HELLO that repeats the nonce changes nothing here.
 - **Sealed links.** RELIABLE and ACK are sealed like any other frame, number included. A message that is sent again is sealed again, with the next counter, so the rule that a counter never goes back stays as it is, and a recorded frame is refused before its number is looked at. The bytes of the first copy are never sent twice.
 - **The relay** forwards these frames like any other and drops them when the peer is away; they are then sent again. A round trip above 200 ms costs a second copy, which the receiver drops.
-- **What the bridge leaves out.** A new UI replaces UI and APPROVAL_REQ messages that have not gone out yet. A STOP_AUDIO that is not confirmed when its reply ends is dropped, so that a late one cannot cut the next reply.
+- **What the bridge leaves out.** A new UI replaces UI and APPROVAL_REQ messages that have not gone out yet, and a new MENU an older one. A STOP_AUDIO that is not confirmed when its reply ends is dropped, so that a late one cannot cut the next reply.
 - The S3 keeps up to 8 messages waiting. It confirms a CMD before it carries it out, because REBOOT does not come back.
 - With a type byte and a number in front, a payload sent this way holds at most 1001 bytes on a sealed link.
 
@@ -119,7 +127,7 @@ Everything else goes out once, as before: a lost AUDIO frame costs 20 ms; PING a
 
 PAIR, type 0x32, is never sealed, in either direction. Its payload is `u8 op`, then: 1 SET (`key:32`), 2 FORGET, 3 OK (`op`: the op it answers), 4 DENIED (`op`).
 
-- `walkie pair` makes a random 32-byte `K`, writes it to `pair.key.new`, and sends SET. The S3 shows a confirmation on its own screen (front key yes, side key no, no answer in 30 s is no). On yes it stores `K` and answers OK, and the PC then renames `pair.key.new` to `pair.key`. On no or a timeout the S3 answers DENIED and the PC deletes `pair.key.new`.
+- `walkie pair` makes a random 32-byte `K`, writes it to `pair.key.new`, and sends SET. The S3 shows a confirmation on its own screen (front key yes, side key no, no answer in 30 s is no). For SET the screen also has six digits made from the offered key (HKDF-SHA256 of `K`, no salt, info `walkie pair code`, the first four bytes as a little-endian number modulo 1,000,000), and `walkie pair` prints the same: equal numbers mean that this is the key this PC offered. On yes it stores `K` and answers OK, and the PC then renames `pair.key.new` to `pair.key`. On no or a timeout the S3 answers DENIED and the PC deletes `pair.key.new`.
 - SET with the key the S3 already holds is answered OK at once, without asking, so that a PC that lost the OK can try again.
 - FORGET, after the same confirmation, makes the S3 erase its key and answer OK. The PC then deletes `pair.key`.
 - A paired S3 takes SET and FORGET in plain frames, though it refuses every other plain frame: the key press on the device is the authority, and without this a lost key file would lock walkie out of pairing for good. They are accepted on the USB link only.
@@ -162,8 +170,21 @@ PAIR, type 0x32, is never sealed, in either direction. Its payload is `u8 op`, t
 | 4 | BOOT_APP0 | none | selects app0 (on-the-beat) and restarts |
 | 5 | REBOOT | none | restarts walkie |
 | 6 | SET_CODEC | u8: 0 PCM16, 1 ADPCM | the codec of AUDIO_UP from now on (see Audio codec); a HELLO puts it back to PCM16, so the PC sends it again after every HELLO answer. Anything else than 0 or 1 is refused with a LOG line. AUDIO_DOWN needs no such command: its frames carry their codec |
+| 7 | SET_LANG | u8: 0 Chinese, 1 English | the language of the S3's own words, kept in its flash. The bridge sends it after every HELLO; an S3 whose language was changed while no PC was there keeps its own and tells the PC with BUTTON instead |
+| 8 | CHIME | u8: 1 ask, 2 done, 3 error, 4 another project, 5 wake, 6 battery low | plays a short sound when nothing else uses the speaker, unless sounds are off on the S3 |
+| 9 | VOLUME_STEP | u8: 1 louder, 0 quieter | one step of the S3's own volume setting, kept in its flash |
 
-The S3 answers each with a LOG line.
+| 10 | NOTE_SEND | none | sends the oldest note: see Notes |
+| 11 | NOTE_DROP | none | forgets the oldest note, once the PC has it |
+| 12 | QUIET | u8: 1 begins, 0 ends | the PC's quiet hours: the S3 makes no sound of its own while the PC is connected. Sent after every HELLO |
+| 13 | TIMER | u8 minutes, 0 stops it | a countdown on the S3 itself. It goes on without a PC and rings, in quiet hours too, until a key is pressed |
+| 14 | SETTING | u8: the setting in the high half, its value in the low half | 1 brightness (0 to 4), 2 sleep (0 to 4: 15 s, 30 s, 1 min, 5 min, never), 3 sounds (0 off, 1 soft, 2 loud), 4 raise to wake, 5 face down hushes, 6 clock face (0 figures, 1 hands, 2 large, 3 the next reminder), 7 large answers, 8 clock on charge, 9 the picture upside down for the other wrist, 10 the 12-hour clock, 11 the set of sounds (0 bell, 1 wood, 2 low), 12 softer at night, 13 the colour of the letters (0 white, 1 warm, 2 green). Anything else is ignored. The key lock is not among them |
+| 15 | ASK_LEFT | u8, in units of 3 s | how long the approval on the screen has left before the PC counts it as a no. Sent after its APPROVAL_REQ. The S3 only draws it |
+| 17 | STOPWATCH | u8: 0 clear, 1 start or go on, 2 hold | a stopwatch on the S3 itself, which goes on without a PC |
+| 18 | OPEN | u8: 0 its settings, 1 its status | opens that list on the S3, as picking its row does. Ignored while it is locked, being spoken to or asking something |
+| 16 | PROGRESS | u8 percent, above 100 for none | how much of Claude's to-do list is done, drawn while it works |
+
+The S3 answers ops 1 to 6 with a LOG line.
 
 ### UI
 
@@ -183,8 +204,11 @@ PC to S3: `u8 state`, then fields, each `u8 tag, u16 len, len bytes`. A field th
 | 1 | PROJECT | UTF-8, at most 60 bytes |
 | 2 | TEXT | UTF-8, at most 900 bytes: the transcript in CONFIRM, the status line in WORKING, the reply in REPLY, the message in ERROR |
 | 3 | ELAPSED_MS | u32: how long the turn had been running when the frame was sent; the S3 counts on from the frame's arrival |
+| 4 | NOTE | UTF-8, at most 90 bytes: a line under the clock on IDLE, or the last line on WORKING, about other projects. The text gives up as many bytes as the note takes |
+| 6 | COLOUR | u8, 0 to 5: the colour of the title line that names the project. 0, or none, is the usual one |
+| 5 | KEEP | one byte, on REPLY: this is an answer of Claude's. The S3 keeps the last five of them in RAM, to be read while no PC is there |
 
-Text that is too long is cut by the bridge on a character, with an ellipsis; the full text is for the bridge's console. The S3 enters four more states by itself, which the bridge never sets: OFFLINE (no PING for 3 s), LISTENING (the front key is held), APPROVAL (an APPROVAL_REQ is on screen) and SWITCH_CONFIRM (both keys held for 3 s).
+Text that is too long is cut by the bridge on a character, with an ellipsis; the full text is for the bridge's console. The S3 enters more states by itself, which the bridge never sets: OFFLINE (no PING for 3 s), LISTENING (the front key is held), APPROVAL (an APPROVAL_REQ is on screen), SWITCH_CONFIRM (both keys held for 3 s), MENU (a list from the PC, or the S3's own settings), INFO (its status pages) and CODE.
 
 ### BUTTON
 
@@ -196,11 +220,34 @@ S3 to PC, `u8 event`:
 | 2 | STOP | the side key has been held for 1 s while WORKING shows |
 | 3 | DISMISS | the side key is pressed briefly on the last page of a reply, once its audio has finished |
 | 4 | SWITCHING | the front key confirmed SWITCH_CONFIRM: the S3 is about to select app0 and restart |
+| 5 | MENU | the side key is pressed briefly on IDLE or WORKING while no reply plays: the PC answers with a MENU. When none comes within 1.5 s the S3 opens its own settings |
+| 6, 7 | LANG_ZH, LANG_EN | the language was changed in the S3's settings |
+| 8 | REPEAT | the front key is pressed briefly on IDLE: the last answer again |
+| 9 | REPLIES | the front key is pressed briefly on REPLY: the PC answers with a MENU of short replies |
+| 10 | SHORTCUT | the side key has been held for 1 s on IDLE while nothing plays: the PC does the one thing chosen on its page |
 
 ### APPROVAL
 
-- APPROVAL_REQ, PC to S3: `u16 id, u8 tool_len, tool, preview`. The tool is UTF-8, at most 64 bytes; the preview is UTF-8 to the end of the payload, at most 900 bytes. The S3 shows it until it answers or any UI frame arrives. The bridge sends one request at a time and keeps the others waiting.
+- APPROVAL_REQ, PC to S3: `u16 id, u8 tool_len, tool, preview`. Bit 7 of tool_len marks a risky call, only sent to an S3 with HELLO bit 3: it is shown in red and takes two presses of the front key, 0.3 to 5 s apart. The tool is UTF-8, at most 64 bytes; the preview is UTF-8 to the end of the payload, at most 900 bytes. The S3 shows it until it answers or any UI frame arrives. The bridge sends one request at a time and keeps the others waiting.
 - APPROVAL_RES, S3 to PC: `u16 id, u8 verdict (1 allow, 0 deny), u8 reason_follows (1 or 0)`. With reason_follows 1 the S3 has recorded a spoken reason: its AUDIO_UP take, ended with EOS, went out before this frame. The bridge answers the request only once it has read the take.
+
+### MENU
+
+- MENU, PC to S3: `u16 id, u8 selected, u8 title_len, title`, then each row as `u8 flags, u8 label_len, label, u8 detail_len, detail`. At most 24 rows, 1000 bytes in all; the bridge cuts labels shorter until they fit. Row flags: 1 opens the S3's own settings, 2 its status pages (the S3 does both by itself and says nothing), 4 a dot, for a row with news, 8 a line to read: such rows come first, at most four of them, stay at the top while the others scroll, and cannot be selected (`index` still counts them). A MENU without rows closes the list on the screen.
+- MENU_RES, S3 to PC: `u16 id, u8 kind (1 pick, 2 back, 3 closed), u8 index`. Pick: the front key was pressed on row `index`; the list stays, greyed, until the next MENU. Back: the side key was held; the S3 has closed the list, and the PC sends the one before it if there is one. Closed: a talk began, a minute passed or the screen went dark.
+- The side key moves down a row, and from the last to the first. An APPROVAL covers a list, and for 600 ms after it does, a short press of the side key is not taken as an answer: it was meant for the list.
+
+### DEVICE
+
+S3 to PC: `u8 battery` (percent), `u8 flags` (1 charging, 2 on USB), `i8 rssi` (dBm, 0 without Wi-Fi), `u8 volume` (0 to 4), `u8 language` (0 Chinese, 1 English), `u32 uptime_ms`, `u32 free_heap`, `u8 notes`, `u32 age` of the oldest note in seconds, then seven bytes with the settings of SETTING, two to a byte: 1 in the low half of the first, 2 in its high half, and so on. Older firmware ends before them, or after the fourth, fifth or sixth. After a HELLO, when one of its settings or the charger changes, and every 30 s.
+
+### Notes
+
+While no PC is there, a hold of the front key records a note: PCM16 in the S3's PSRAM, up to 8 notes and 120 s in all, never in flash, gone when the power goes. A take for the PC is copied there while it is recorded; when the link goes down before its end it becomes a note, and nothing more of it is sent, so the PC drops the part it has. DEVICE says how many there are. When nothing else is going on the PC sends NOTE_SEND, and the oldest one comes as an AUDIO_UP take whose frames all have NOTE, about three times as fast as it was said. An EOS with NOTE and REASON means it was cut short, by a key or a reply: the PC throws away what it has and asks again later. NOTE_DROP follows once the PC has understood the note. The bridge shows its words and sends them to Claude only when they say so.
+
+### CODE
+
+The S3 draws the text as a QR code with the title beside it, for a phone's camera, until a key is pressed or a minute has passed. The bridge uses it for the link of the conversation page.
 
 ### TEST
 
@@ -250,6 +297,8 @@ Every text is led by its length in one byte. Lengths are bytes of UTF-8.
 | `03` WIFI_LIST | `03` | |
 | `04` RELAY_SET | `04, hostLen, host` | 1 to 63 bytes of letters, digits, dots and hyphens: the host name goes into an HTTP request line, and nothing else may. |
 | `05` RELAY_CLEAR | `05` | Nothing set is fine. |
+| `06` WIPE | `06, "WIPE"` | Erases the pairing key, the networks, the relay host and the S3's settings, answers, and restarts. STORE when one of them could not be erased. |
+| `07` UNLOCK | `07` | Opens the key lock and switches it off. Fine when it is not on. |
 
 An SSID or password with a NUL byte is refused: the Wi-Fi library takes C strings.
 

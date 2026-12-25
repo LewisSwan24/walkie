@@ -9,6 +9,6 @@ export function verifyLayout(port, dir) {
   esptool(port, ['--before', 'default_reset', '--after', 'hard_reset', 'read_flash', '0x8000', '0xc00', file]);
   const problems = checkPartitionTable(parsePartitionTable(readFileSync(file)));
   if (problems.length > 0) {
-    throw new Error(`The S3's partition table is not the one walkie expects, so nothing was written:\n  ${problems.join('\n  ')}`);
+    throw new Error(`The S3's partition table is not the one walkie expects, so nothing was written:\n  ${problems.join('\n  ')}\nA new S3 has another table. docs/troubleshooting.md says how it gets this one ("flash.mjs refuses").`);
   }
 }

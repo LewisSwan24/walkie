@@ -20,7 +20,7 @@ const unhex = (s) => Buffer.from(s, 'hex');
 
 test('the NET frame type and its ops are the ones the S3 uses', () => {
   assert.equal(TYPE.NET, 0x33);
-  assert.deepEqual({ ...NET_OP }, { WIFI_ADD: 1, WIFI_REMOVE: 2, WIFI_LIST: 3, RELAY_SET: 4, RELAY_CLEAR: 5, OK: 0x80, ERR: 0x81, LIST: 0x82 });
+  assert.deepEqual({ ...NET_OP }, { WIFI_ADD: 1, WIFI_REMOVE: 2, WIFI_LIST: 3, RELAY_SET: 4, RELAY_CLEAR: 5, WIPE: 6, UNLOCK: 7, OK: 0x80, ERR: 0x81, LIST: 0x82 });
   assert.deepEqual({ ...NET_ERR }, { BAD: 1, FULL: 2, UNKNOWN: 3, STORE: 4 });
   assert.deepEqual({ ...NET_LIMITS }, { ssid: 32, pass: 63, host: 63, networks: 4 });
 });

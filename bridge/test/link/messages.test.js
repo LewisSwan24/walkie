@@ -39,6 +39,7 @@ const parse = {
   hello_device: parseHello,
   hello_device_v2: parseHello,
   hello_device_v2_reliable: parseHello,
+  hello_device_v2_menu: parseHello,
   reliable_approval_res: (p) => ({ ...parseReliable(p), payload: parseReliable(p).payload.toString('hex') }),
   ack: parseAck,
   pair_ok_set: parsePairReply,
@@ -150,7 +151,7 @@ test('helloPayload refuses nonce 0 and anything outside 32 bits', () => {
 test('message constants match protocol/frames.md', async () => {
   const { PROTO, CMD, TEST_OP } = await import('../../src/link/messages.js');
   assert.equal(PROTO, 1);
-  assert.deepEqual({ ...CMD }, { SET_VOLUME: 1, SET_MIC_GAIN: 2, STOP_AUDIO: 3, BOOT_APP0: 4, REBOOT: 5, SET_CODEC: 6 });
+  assert.deepEqual({ ...CMD }, { SET_VOLUME: 1, SET_MIC_GAIN: 2, STOP_AUDIO: 3, BOOT_APP0: 4, REBOOT: 5, SET_CODEC: 6, SET_LANG: 7, CHIME: 8, VOLUME_STEP: 9, NOTE_SEND: 10, NOTE_DROP: 11, QUIET: 12, TIMER: 13, SETTING: 14, ASK_LEFT: 15, PROGRESS: 16, STOPWATCH: 17, OPEN: 18 });
   assert.deepEqual({ ...TEST_OP }, { UP_PATTERN: 1, KEYS: 2, MIC_SOURCE: 3, MIC_PCM: 4, SNAP: 5, SELFTEST: 6 });
   assert.deepEqual({ ...PAIR_OP }, { SET: 1, FORGET: 2, OK: 3, DENIED: 4 });
 });

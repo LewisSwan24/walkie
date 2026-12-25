@@ -16,6 +16,12 @@ export const TYPE = Object.freeze({
   BUTTON: 0x21,
   APPROVAL_REQ: 0x22,
   APPROVAL_RES: 0x23,
+  MENU: 0x24,
+  MENU_RES: 0x25,
+  TIME: 0x26,
+  DEVICE: 0x27,
+  CODE: 0x28,
+  ALARMS: 0x29,
   CMD: 0x30,
   TEST: 0x31,
   PAIR: 0x32,
@@ -24,7 +30,7 @@ export const TYPE = Object.freeze({
   ACK: 0x35,
   LOG: 0x3f,
 });
-export const FLAG = Object.freeze({ EOS: 0x01, REASON: 0x08 });
+export const FLAG = Object.freeze({ EOS: 0x01, REASON: 0x08, NOTE: 0x10 });
 // The codec of an AUDIO frame is bits 1-2 of its flags (protocol/frames.md, "Audio codec").
 export const CODEC = Object.freeze({ PCM16: 0, ADPCM: 1 });
 export const CODEC_MASK = 0x06;

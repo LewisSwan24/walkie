@@ -1,13 +1,16 @@
 // Payloads of the link's frame types (protocol/frames.md). Integers are little endian.
 export const PROTO = 1;
-export const CMD = Object.freeze({ SET_VOLUME: 1, SET_MIC_GAIN: 2, STOP_AUDIO: 3, BOOT_APP0: 4, REBOOT: 5, SET_CODEC: 6 });
+export const CMD = Object.freeze({ SET_VOLUME: 1, SET_MIC_GAIN: 2, STOP_AUDIO: 3, BOOT_APP0: 4, REBOOT: 5, SET_CODEC: 6, SET_LANG: 7, CHIME: 8, VOLUME_STEP: 9, NOTE_SEND: 10, NOTE_DROP: 11, QUIET: 12, TIMER: 13, SETTING: 14, ASK_LEFT: 15, PROGRESS: 16, STOPWATCH: 17, OPEN: 18 });
+export const CHIME = Object.freeze({ ASK: 1, DONE: 2, ERROR: 3, OTHER: 4, WAKE: 5, LOW: 6 });
 export const TEST_OP = Object.freeze({ UP_PATTERN: 1, KEYS: 2, MIC_SOURCE: 3, MIC_PCM: 4, SNAP: 5, SELFTEST: 6 });
 export const PAIR_OP = Object.freeze({ SET: 1, FORGET: 2, OK: 3, DENIED: 4 });
 export const UI_STATE = Object.freeze({ IDLE: 0, TRANSCRIBING: 1, CONFIRM: 2, WORKING: 3, REPLY: 4, ERROR: 5 });
-export const BUTTON = Object.freeze({ CANCEL: 1, STOP: 2, DISMISS: 3, SWITCHING: 4 });
+export const BUTTON = Object.freeze({ CANCEL: 1, STOP: 2, DISMISS: 3, SWITCHING: 4, MENU: 5, LANG_ZH: 6, LANG_EN: 7, REPEAT: 8, REPLIES: 9, SHORTCUT: 10 });
+export const MENU_KIND = Object.freeze({ PICK: 1, BACK: 2, CLOSED: 3 }); // MENU_RES: what the keys did
+export const MENU_ITEM = Object.freeze({ SETTINGS: 1, INFO: 2, MARK: 4, TEXT: 8 }); // a row that opens the S3's own settings or status, has a dot, or is a line to read above the rows
 export const KEY = Object.freeze({ FRONT: 1, SIDE: 2 }); // the bits of a TEST KEYS mask
 // What one UI or APPROVAL_REQ field may hold, in UTF-8 bytes, so that a frame stays within 1024 bytes.
-export const LIMITS = Object.freeze({ project: 60, tool: 64, text: 900, preview: 900, keySteps: 16, micPcm: 1000 });
+export const LIMITS = Object.freeze({ project: 60, tool: 64, text: 900, preview: 900, keySteps: 16, micPcm: 1000, note: 90, menu: 1000, menuItems: 24, menuTitle: 36, menuLabel: 96, menuDetail: 24 });
 
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
@@ -61,12 +64,35 @@ export function cmdPayload(op, arg) {
     case CMD.SET_MIC_GAIN:
       if (!isInt(arg, 1, 64)) throw new RangeError(`mic gain must be an integer 1..64, not ${arg}`);
       break;
+    case CMD.SET_LANG:
+      if (!isInt(arg, 0, 1)) throw new RangeError(`the language must be 0 (Chinese) or 1 (English), not ${arg}`);
+      break;
+    case CMD.QUIET:
+      if (!isInt(arg, 0, 1)) throw new RangeError(`quiet must be 0 or 1, not ${arg}`);
+      break;
+    case CMD.STOPWATCH:
+      if (!isInt(arg, 0, 2)) throw new RangeError(`a stopwatch is cleared, started or held (0 to 2), not ${arg}`);
+      break;
+    case CMD.TIMER:
+      if (!isInt(arg, 0, 240)) throw new RangeError(`a timer runs 0 to 240 minutes, not ${arg}`);
+      break;
+    case CMD.SETTING:
+      if (!Object.values(SETTINGS).some(([n, values]) => n === arg >> 4 && (arg & 15) < values)) throw new RangeError(`there is no setting ${arg}`);
+      break;
+    case CMD.OPEN:
+      if (!isInt(arg, 0, 1)) throw new RangeError(`it opens its settings (0) or its status (1), not ${arg}`);
+      break;
+    case CMD.VOLUME_STEP:
+      if (!isInt(arg, 0, 1)) throw new RangeError(`a volume step must be 0 (quieter) or 1 (louder), not ${arg}`);
+      break;
     case CMD.SET_CODEC:
       if (!isInt(arg, 0, 1)) throw new RangeError(`codec must be 0 (PCM16) or 1 (ADPCM), not ${arg}`);
       break;
     case CMD.STOP_AUDIO:
     case CMD.BOOT_APP0:
     case CMD.REBOOT:
+    case CMD.NOTE_SEND:
+    case CMD.NOTE_DROP:
       if (arg !== undefined) throw new RangeError(`CMD ${op} takes no argument`);
       break;
     default:
@@ -99,7 +125,7 @@ export function parsePairReply(p) {
 
 // NET (protocol/frames.md, "Network settings (plan 6)"): the Wi-Fi networks and the relay host of a paired S3, set over a sealed link.
 // A request is the op and its arguments, each text led by its length in one byte. The S3 answers OK, ERR or LIST.
-export const NET_OP = Object.freeze({ WIFI_ADD: 1, WIFI_REMOVE: 2, WIFI_LIST: 3, RELAY_SET: 4, RELAY_CLEAR: 5, OK: 0x80, ERR: 0x81, LIST: 0x82 });
+export const NET_OP = Object.freeze({ WIFI_ADD: 1, WIFI_REMOVE: 2, WIFI_LIST: 3, RELAY_SET: 4, RELAY_CLEAR: 5, WIPE: 6, UNLOCK: 7, OK: 0x80, ERR: 0x81, LIST: 0x82 });
 export const NET_ERR = Object.freeze({ BAD: 1, FULL: 2, UNKNOWN: 3, STORE: 4 });
 // Bytes: an SSID is 1 to 32, a password 8 to 63 (or none, an open network), a host 1 to 63 of letters, digits, dots and hyphens.
 export const NET_LIMITS = Object.freeze({ ssid: 32, pass: 63, host: 63, networks: 4 });
@@ -138,6 +164,16 @@ export function netRelayClearPayload() {
   return Buffer.from([NET_OP.RELAY_CLEAR]);
 }
 
+// Everything that ties the S3 to this PC: its pairing key, its networks, its relay and its settings. It restarts after its answer.
+export function netWipePayload() {
+  return Buffer.concat([Buffer.from([NET_OP.WIPE]), Buffer.from('WIPE', 'latin1')]);
+}
+
+// Opens the S3's key lock and switches it off, for a pattern that is forgotten.
+export function netUnlockPayload() {
+  return Buffer.from([NET_OP.UNLOCK]);
+}
+
 // OK is [0x80, answered], ERR is [0x81, answered, reason], LIST is [0x82, count, (len, ssid) x count, hostLen, host]: exactly that, or null.
 export function parseNetReply(p) {
   if (p.length < 1) return null;
@@ -158,8 +194,9 @@ export function parseNetReply(p) {
 }
 
 // Proto 1 ends its fixed part at the nonce. Proto 2 (a walkie that can seal frames) adds nonceS, the S3's half of the session
-// keys, and a flags byte: bit 0 is set when it is paired, bit 1 when it takes ADPCM, bit 2 when it takes RELIABLE frames.
-export const HELLO_FLAG = Object.freeze({ PAIRED: 1, ADPCM: 2, RELIABLE: 4 });
+// keys, and a flags byte: bit 0 is set when it is paired, bit 1 when it takes ADPCM, bit 2 when it takes RELIABLE frames, bit 3
+// when it shows lists (MENU), the time and its own settings.
+export const HELLO_FLAG = Object.freeze({ PAIRED: 1, ADPCM: 2, RELIABLE: 4, MENU: 8 });
 export function parseHello(p) {
   if (p.length < 18) return null;
   const hello = {
@@ -178,6 +215,7 @@ export function parseHello(p) {
     paired: (p[22] & HELLO_FLAG.PAIRED) !== 0,
     adpcm: (p[22] & HELLO_FLAG.ADPCM) !== 0,
     reliable: (p[22] & HELLO_FLAG.RELIABLE) !== 0,
+    menu: (p[22] & HELLO_FLAG.MENU) !== 0,
     version: p.subarray(23).toString('utf8'),
   };
 }
@@ -210,7 +248,7 @@ export function parsePlayed(p) {
   };
 }
 
-const TAG = Object.freeze({ PROJECT: 1, TEXT: 2, ELAPSED_MS: 3 });
+const TAG = Object.freeze({ PROJECT: 1, TEXT: 2, ELAPSED_MS: 3, NOTE: 4, KEEP: 5, COLOUR: 6 });
 
 // `text` cut to at most `max` UTF-8 bytes on a character boundary (a surrogate pair is never split). A cut ends with an
 // ellipsis, so that a reader can tell it was cut.
@@ -237,27 +275,129 @@ function field(tag, body) {
 
 // UI (PC to S3): the state, then the fields that are present. Text that is too long is cut (LIMITS); the full text is for
 // the console.
-export function uiPayload({ state, project, text, elapsedMs } = {}) {
+// `note` is a line beside the state: under the clock on IDLE, the last line on WORKING. It takes its room from the text.
+export function uiPayload({ state, project, text, elapsedMs, note, keep, colour } = {}) {
   if (!Object.values(UI_STATE).includes(state)) throw new RangeError(`UI state must be one of 0..5, not ${state}`);
   const parts = [Buffer.from([state])];
   if (project) parts.push(field(TAG.PROJECT, Buffer.from(clipUtf8(project, LIMITS.project))));
-  if (text) parts.push(field(TAG.TEXT, Buffer.from(clipUtf8(text, LIMITS.text))));
+  const noteBytes = note ? Buffer.from(clipUtf8(note, LIMITS.note)) : null;
+  if (text) parts.push(field(TAG.TEXT, Buffer.from(clipUtf8(text, LIMITS.text - (noteBytes ? noteBytes.length : 0)))));
   if (elapsedMs !== undefined && elapsedMs !== null) {
     if (!isInt(elapsedMs, 0, 0xffffffff)) throw new RangeError(`elapsedMs must be an integer 0..0xFFFFFFFF, not ${elapsedMs}`);
     const b = Buffer.alloc(4);
     b.writeUInt32LE(elapsedMs);
     parts.push(field(TAG.ELAPSED_MS, b));
   }
+  if (noteBytes) parts.push(field(TAG.NOTE, noteBytes));
+  if (keep) parts.push(field(TAG.KEEP, Buffer.from([1])));
+  if (colour) parts.push(field(TAG.COLOUR, Buffer.from([colour])));
   return Buffer.concat(parts);
 }
 
+// MENU (PC to S3): a list to choose from: its id, the row that is selected, the title, then each row as flags (MENU_ITEM), label and
+// detail, every text led by its length in one byte. Rows that would not fit in a frame together have their labels cut shorter. No rows:
+// the list on the screen is closed.
+export function menuPayload({ id, selected = 0, title = '', items = [] }) {
+  if (!isInt(id, 0, 0xffff)) throw new RangeError(`menu id must be an integer 0..65535, not ${id}`);
+  if (items.length > LIMITS.menuItems) throw new RangeError(`a list has at most ${LIMITS.menuItems} rows, not ${items.length}`);
+  const text = (value, max) => {
+    const b = Buffer.from(clipUtf8(value, max));
+    return Buffer.concat([Buffer.from([b.length]), b]);
+  };
+  const head = Buffer.alloc(3);
+  head.writeUInt16LE(id, 0);
+  head[2] = isInt(selected, 0, Math.max(0, items.length - 1)) ? selected : 0;
+  const build = (labelMax) =>
+    Buffer.concat([head, text(title, LIMITS.menuTitle), ...items.flatMap((i) => [Buffer.from([i.flags ?? 0]), text(i.label, labelMax), text(i.detail, LIMITS.menuDetail)])]);
+  let max = LIMITS.menuLabel;
+  let b = build(max);
+  while (b.length > LIMITS.menu && max > 8) b = build((max -= 4));
+  return b;
+}
+
+export function parseMenu(p) {
+  if (p.length < 4) return null;
+  let at = 3;
+  const text = () => {
+    const n = p[at];
+    if (n === undefined || at + 1 + n > p.length) return null;
+    at += 1 + n;
+    return p.subarray(at - n, at).toString('utf8');
+  };
+  const menu = { id: p.readUInt16LE(0), selected: p[2], title: text(), items: [] };
+  if (menu.title === null) return null;
+  while (at < p.length) {
+    const item = { flags: p[at++], label: text(), detail: text() };
+    if (item.label === null || item.detail === null) return null;
+    menu.items.push(item);
+  }
+  return menu;
+}
+
+// MENU_RES (S3 to PC).
+export function parseMenuRes(p) {
+  return p.length < 4 ? null : { id: p.readUInt16LE(0), kind: p[2], index: p[3] };
+}
+
+// CODE (PC to S3): a text drawn as a QR code for a phone's camera, with a title beside it.
+export const MAX_CODE = 190;
+export function codePayload({ title, text }) {
+  const t = Buffer.from(clipUtf8(title, LIMITS.menuTitle));
+  const b = Buffer.from(String(text ?? ''), 'utf8');
+  if (b.length < 1 || b.length > MAX_CODE) throw new RangeError(`the text of a code is 1 to ${MAX_CODE} bytes, not ${b.length}`);
+  return Buffer.concat([Buffer.from([t.length]), t, b]);
+}
+
+// TIME (PC to S3): seconds since 1970 and how many minutes this PC's clock is ahead of UTC, for the S3's clock.
+export function timePayload(date) {
+  const b = Buffer.alloc(6);
+  b.writeUInt32LE(Math.floor(date.getTime() / 1000), 0);
+  b.writeInt16LE(-date.getTimezoneOffset(), 4);
+  return b;
+}
+
+// ALARMS (PC to S3): reminders to ring for when no PC is there. list: [{at (ms), text}], the soonest first; at most 8 count.
+export function alarmsPayload(list) {
+  return Buffer.concat(
+    list.slice(0, 8).map(({ at, text }) => {
+      const t = Buffer.from(clipUtf8(text, 48));
+      const head = Buffer.alloc(5);
+      head.writeUInt32LE(Math.floor(at / 1000), 0);
+      head[4] = t.length;
+      return Buffer.concat([head, t]);
+    }),
+  );
+}
+
+// The S3's own settings that the PC can change, by their number in CMD SETTING, and how many values each has.
+export const SETTINGS = Object.freeze({ brightness: [1, 5], sleep: [2, 5], sounds: [3, 3], raise: [4, 2], faceDown: [5, 2], face: [6, 4], big: [7, 2], dock: [8, 2], flip: [9, 2], hour12: [10, 2], tune: [11, 3], night: [12, 2], ink: [13, 3] });
+
+// DEVICE (S3 to PC): how the S3 is.
+export function parseDevice(p) {
+  if (p.length < 13) return null;
+  return {
+    battery: p[0],
+    charging: (p[1] & 1) !== 0,
+    usb: (p[1] & 2) !== 0,
+    rssi: p.readInt8(2),
+    volume: p[3],
+    language: p[4] === 1 ? 'en' : 'zh',
+    uptimeMs: p.readUInt32LE(5),
+    freeHeap: p.readUInt32LE(9),
+    notes: p.length >= 18 ? p[13] : 0, // recorded while no PC was there, and the age of the oldest
+    noteAgeSec: p.length >= 18 ? p.readUInt32LE(14) : 0,
+    settings: p.length >= 22 ? Object.fromEntries(Object.entries(SETTINGS).filter(([, [n]]) => 18 + ((n - 1) >> 1) < p.length).map(([name, [n]]) => [name, (p[18 + ((n - 1) >> 1)] >> (n % 2 ? 0 : 4)) & 15])) : null, // null: older firmware, which may also say fewer of them
+  };
+}
+
 // APPROVAL_REQ (PC to S3): the id the answer must carry, the tool's name and the preview of what it would do.
-export function approvalReqPayload({ id, tool, preview }) {
+// `risky`: it takes two presses of the front key. For an S3 that shows lists (HELLO_FLAG.MENU); an older one refuses such a frame.
+export function approvalReqPayload({ id, tool, preview, risky = false }) {
   if (!isInt(id, 0, 0xffff)) throw new RangeError(`approval id must be an integer 0..65535, not ${id}`);
   const name = Buffer.from(clipUtf8(tool, LIMITS.tool));
   const head = Buffer.alloc(3);
   head.writeUInt16LE(id, 0);
-  head[2] = name.length;
+  head[2] = name.length | (risky ? 0x80 : 0);
   return Buffer.concat([head, name, Buffer.from(clipUtf8(preview, LIMITS.preview))]);
 }
 
@@ -326,6 +466,9 @@ export function parseUi(p) {
     if (tag === TAG.PROJECT) view.project = body.toString('utf8');
     else if (tag === TAG.TEXT) view.text = body.toString('utf8');
     else if (tag === TAG.ELAPSED_MS && len === 4) view.elapsedMs = body.readUInt32LE(0);
+    else if (tag === TAG.NOTE) view.note = body.toString('utf8');
+    else if (tag === TAG.KEEP) view.keep = true;
+    else if (tag === TAG.COLOUR && len === 1) view.colour = body[0];
     at += 3 + len; // a tag this version does not know is skipped
   }
   return view;

@@ -9,8 +9,8 @@ export const MAX_WAIT_MS = 1000;
 export const GIVE_UP_MS = 5000;
 
 export const MUST_ARRIVE = Object.freeze({
-  down: new Set([TYPE.UI, TYPE.APPROVAL_REQ, TYPE.CMD]),
-  up: new Set([TYPE.BUTTON, TYPE.APPROVAL_RES, TYPE.PLAYED, TYPE.TAKE_END]),
+  down: new Set([TYPE.UI, TYPE.APPROVAL_REQ, TYPE.CMD, TYPE.MENU, TYPE.TIME, TYPE.CODE, TYPE.ALARMS]),
+  up: new Set([TYPE.BUTTON, TYPE.APPROVAL_RES, TYPE.PLAYED, TYPE.TAKE_END, TYPE.MENU_RES]),
 });
 
 export class ReliableSender {

@@ -138,6 +138,7 @@ export class Link extends EventEmitter {
     if (payload.length > most) throw new RangeError(`a message that must arrive holds at most ${most} bytes, not ${payload.length}`);
     // A screen replaces the whole screen and ends an approval, so what is still waiting to be shown would only be seen in passing.
     if (type === TYPE.UI) this.#out.drop((m) => m.type === TYPE.UI || m.type === TYPE.APPROVAL_REQ);
+    if (type === TYPE.MENU) this.#out.drop((m) => m.type === TYPE.MENU);
     this.#out.push(type, payload);
     return true;
   }
@@ -462,7 +463,7 @@ export class Link extends EventEmitter {
     if (ahead === 0 || ahead >= 0x8000) return;
     this.#takeSeq = null;
     this.#takeEnded = end.seq;
-    this.#onAudioUp({ type: TYPE.AUDIO_UP, flags: FLAG.EOS | (end.flags & FLAG.REASON), seq: end.seq, payload: Buffer.alloc(0) });
+    this.#onAudioUp({ type: TYPE.AUDIO_UP, flags: FLAG.EOS | (end.flags & (FLAG.REASON | FLAG.NOTE)), seq: end.seq, payload: Buffer.alloc(0) });
   }
 
   // Listeners get PCM16 whatever the walkie sent. A frame that does not decode is dropped and counted, and said once.
