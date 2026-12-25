@@ -177,7 +177,7 @@ test('/compact is answered with how much shorter the context got', async (t) => 
   const { of, speak, idles } = await world(t);
   await speak('compact');
   await until(idles(1), 'the compaction');
-  assert.deepEqual(of('reply').map((r) => [r.kind, r.voice, r.turns]), [['compact', '压缩完了，上下文少了88%。', 0]]);
+  assert.deepEqual(of('reply').map((r) => [r.kind, r.voice, r.turns]), [['compact', '压缩完了，上下文少了 88%。', 0]]);
 });
 
 test('a login that has run out is a failure with the sentence for the screen, and the process goes on', async (t) => {

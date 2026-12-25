@@ -35,6 +35,7 @@ test('the arguments are the ones in spec 6.4, and the MCP config is one JSON arg
     '--strict-mcp-config',
     '--mcp-config', '{"mcpServers":{"walkie":{"type":"http","url":"http://127.0.0.1:5123/mcp","headers":{"Authorization":"Bearer abc123"}}}}',
     '--permission-prompt-tool', 'mcp__walkie__approve',
+    '--allowedTools', 'mcp__walkie__progress,mcp__walkie__remind', // walkie's own two and nothing else: they touch no file
     '--append-system-prompt', VOICE_RULES,
   ]);
   assert.equal(PERMISSION_TOOL, 'mcp__walkie__approve');

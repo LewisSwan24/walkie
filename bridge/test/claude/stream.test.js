@@ -10,10 +10,10 @@ function events(name) {
 }
 const kinds = (list) => list.map((e) => e.kind);
 
-test('a plain reply is an init, its text and a result; hooks, thinking and rate-limit news are dropped', () => {
+test('a plain reply is an init, its text and a result; with how full the context is and how much of the limits is used; hooks and thinking are dropped', () => {
   const list = events('hello');
-  assert.deepEqual(kinds(list), ['init', 'text', 'result']);
-  const [init, text, result] = list;
+  assert.deepEqual(kinds(list), ['init', 'context', 'text', 'context', 'limits', 'result']);
+  const [init, , text, , , result] = list;
   assert.equal(init.model, 'claude-opus-5-5');
   assert.equal(init.walkie, 'connected');
   assert.match(init.sessionId, /^[0-9a-f-]{36}$/);
@@ -30,12 +30,12 @@ test('a plain reply is an init, its text and a result; hooks, thinking and rate-
 
 test('a tool call is its name and input, in the order it came', () => {
   const list = events('write-allowed');
-  assert.deepEqual(kinds(list), ['init', 'tool', 'text', 'result']);
+  assert.deepEqual(kinds(list), ['init', 'tool', 'context', 'limits', 'output', 'text', 'context', 'result']);
   const tool = list[1];
   assert.equal(tool.name, 'Write');
   assert.deepEqual(tool.input, { file_path: 'C:\\proj\\note.txt', content: 'walkie' });
   assert.match(tool.id, /^toolu_/);
-  assert.equal(list[3].turns, 2);
+  assert.equal(list.at(-1).turns, 2);
 });
 
 test('a denied tool shows in the result, and the one reply answers both messages sent during the turn', () => {
@@ -124,7 +124,7 @@ test('an init says whether the permission server is connected', () => {
 test('a result with fields missing still has every field, as zero, empty or false', () => {
   assert.deepEqual(interpret({ type: 'result', is_error: true })[0], {
     kind: 'result', ok: false, subtype: '', text: '', errors: [], apiStatus: null, terminal: '', sessionId: '', turns: 0, durationMs: 0, costUsd: 0,
-    usage: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }, denials: [],
+    usage: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }, denials: [], windows: {},
   });
 });
 

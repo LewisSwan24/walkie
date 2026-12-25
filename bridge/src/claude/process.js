@@ -2,7 +2,7 @@
 // It decides nothing about a session; the manager does that. Everything that touches the operating system is injectable.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createLineSplitter, parseEvent, userLine } from './stream.js';
-import { VOICE_RULES } from './voice.js';
+import { voiceRules } from './voice.js';
 
 export const STDERR_TAIL = 4000; // characters of stderr kept, for the error message when the process dies
 export const DRAIN_MS = 200; // how long output may still arrive after the process has exited (a grandchild can hold the pipe open)
@@ -10,9 +10,12 @@ export const DRAIN_MS = 200; // how long output may still arrive after the proce
 // process holds its working folder, so a caller that removes or reuses that folder at once met EPERM.
 export const KILL_WAIT_MS = 5000;
 export const PERMISSION_TOOL = 'mcp__walkie__approve';
+const PROGRESS_TOOL = 'mcp__walkie__progress'; // says a line on the wrist and does nothing else, so it is not asked about
+const REMIND_TOOL = 'mcp__walkie__remind'; // sets a reminder, which only tells them something (turn/claude-reminds.js); they hear that it was set
 
 // The arguments after the command, as in spec 6.4. The MCP config is one JSON argument: nothing here passes through a shell.
-export function claudeArgs({ model, mcpUrl, mcpToken, resume = null, fork = false }) {
+// `effort` null is Claude Code's own; `plan` starts it in plan mode, where it may read and has to have its plan approved first.
+export function claudeArgs({ model, effort = null, plan = false, talk = 'normal', tongue = 'auto', mcpUrl, mcpToken, resume = null, fork = false }) {
   const mcpConfig = { mcpServers: { walkie: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${mcpToken}` } } } };
   return [
     '-p',
@@ -20,10 +23,13 @@ export function claudeArgs({ model, mcpUrl, mcpToken, resume = null, fork = fals
     '--output-format', 'stream-json',
     '--verbose',
     '--model', model,
+    ...(effort ? ['--effort', effort] : []),
+    ...(plan ? ['--permission-mode', 'plan'] : []),
     '--strict-mcp-config',
     '--mcp-config', JSON.stringify(mcpConfig),
     '--permission-prompt-tool', PERMISSION_TOOL,
-    '--append-system-prompt', VOICE_RULES,
+    '--allowedTools', `${PROGRESS_TOOL},${REMIND_TOOL}`,
+    '--append-system-prompt', voiceRules(talk, tongue),
     ...(resume ? ['--resume', resume] : []),
     ...(resume && fork ? ['--fork-session'] : []), // a copy of the session with its own id: the one resumed is never written to
   ];
@@ -52,7 +58,7 @@ export function killTree(pid, { spawn = nodeSpawn, platform = process.platform }
 //   onEvent(object)     one parsed line of stdout
 //   onJunk(line)        a line of stdout that is not a JSON object
 //   onExit({code, signal, error, stderr})   once, when the process has ended or could not start; `stderr` is its tail
-// Returns {pid, send(text), closeInput(), kill(), stderrTail()}. send says whether the text could be written.
+// Returns {pid, send(text, blocks?), closeInput(), kill(), stderrTail()}. send says whether the text could be written.
 export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, onJunk = () => {}, onExit = () => {} } = {}, { spawn = nodeSpawn, kill = killTree, killWaitMs = KILL_WAIT_MS } = {}) {
   const [program, ...leading] = command;
   const child = spawn(program, [...leading, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -97,9 +103,9 @@ export function spawnClaude({ command, args, cwd, env }, { onEvent = () => {}, o
 
   return {
     pid: child.pid,
-    send(text) {
+    send(text, blocks) {
       if (!stdinOpen) return false;
-      child.stdin.write(userLine(text));
+      child.stdin.write(userLine(text, blocks));
       return true;
     },
     // Closes stdin, which makes claude finish what it is doing and exit with code 0.

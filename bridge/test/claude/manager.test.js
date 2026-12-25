@@ -97,9 +97,9 @@ test('a turn: working, working with the tool in use, the reply with its voice, t
   proc.print(ev.text(text));
   proc.print(ev.result({ text, ms: 45_000, cost: 0.1234 }));
   assert.deepEqual(seen, [
-    ['working', { project: 'alpha', tool: null, summary: '', startedAt: 0 }],
-    ['working', { project: 'alpha', tool: 'Bash', summary: 'npm test', startedAt: 0 }],
-    ['reply', { project: 'alpha', kind: 'reply', voice: '测试都通过了。', screen: '干完了', text, tagged: true, turns: 1, ms: 45_000, costUsd: 0.1234 }],
+    ['working', { project: 'alpha', tool: null, summary: '', todo: null, startedAt: 0 }],
+    ['working', { project: 'alpha', tool: 'Bash', summary: 'npm test', todo: null, startedAt: 0 }],
+    ['reply', { project: 'alpha', kind: 'reply', voice: '测试都通过了。', screen: '干完了', text, tests: null, tagged: true, turns: 1, ms: 45_000, costUsd: 0.1234 }],
     ['idle', { project: 'alpha' }],
   ]);
 });
@@ -212,7 +212,7 @@ test('a turn that begins without a message from here is a working turn too', (t)
   const { manager, procs, seen } = setup(t);
   manager.start();
   procs.last().print(ev.init());
-  assert.deepEqual(seen, [['working', { project: 'alpha', tool: null, summary: '', startedAt: 0 }]]);
+  assert.deepEqual(seen, [['working', { project: 'alpha', tool: null, summary: '', todo: null, startedAt: 0 }]]);
 });
 
 test('status says what the process is doing: nothing running, ready, thinking, using a tool and for how long, idle, stopped', async (t) => {
@@ -295,7 +295,7 @@ test('a /compact is answered with how much shorter the context got, not with an 
   proc.print(ev.compacted({ pre: 55111, post: 6566 }));
   proc.print(ev.result({ text: '', ms: 18_000, turns: 0 }));
   assert.deepEqual(names(), ['working', 'reply', 'idle']);
-  assert.deepEqual(seen[1][1], { project: 'alpha', kind: 'compact', voice: '压缩完了，上下文少了88%。', screen: '压缩完了，上下文少了88%。', text: '', tagged: false, turns: 0, ms: 18_000, costUsd: 0.05 });
+  assert.deepEqual(seen[1][1], { project: 'alpha', kind: 'compact', voice: '压缩完了，上下文少了 88%。', screen: '压缩完了，上下文少了 88%。', text: '', tagged: false, turns: 0, ms: 18_000, costUsd: 0.05 });
 });
 
 test('a compaction that claude does by itself in the middle of a turn does not change that turn\'s reply', async (t) => {
@@ -313,7 +313,7 @@ test('a compaction that claude does by itself in the middle of a turn does not c
 });
 
 test('the compaction speech copes with numbers that make no sense', async (t) => {
-  for (const [pre, post, spoken] of [[0, 0, '压缩完了。'], [1000, 2000, '压缩完了。'], [1000, 1000, '压缩完了，上下文少了0%。'], [1000, 0, '压缩完了，上下文少了100%。']]) {
+  for (const [pre, post, spoken] of [[0, 0, '压缩完了。'], [1000, 2000, '压缩完了。'], [1000, 1000, '压缩完了，上下文少了 0%。'], [1000, 0, '压缩完了，上下文少了 100%。']]) {
     const { manager, procs, seen } = setup(t);
     manager.start();
     await manager.handle({ intent: 'compact' });
@@ -689,14 +689,15 @@ test('intents with nothing to do: an empty message, an unknown intent, a missing
 test('the words they hear and read', () => {
   assert.deepEqual(
     [SAY.stopped, SAY.nothingToStop, SAY.newSession, SAY.noProject, SAY.sameProject('alpha'), SAY.switched('beta'), SAY.pickedUp, SAY.noDesktop, SAY.desktopBusy],
-    ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在alpha了。', '切到beta了。', '接上了电脑上的对话。', '电脑上没有这个项目的对话。', '电脑那边还在忙，等它说完再接。'],
+    ['已停止。', '现在没有在做事。', '好的，开了新的对话。', '没有这个项目。', '已经在 alpha 了。', '切到 beta 了。', '接上了电脑上的对话。', '电脑上没有这个项目的对话。', '电脑那边还在忙，等它说完再接。'],
   );
-  assert.deepEqual(NOTICE, {
+  assert.deepEqual({ ...NOTICE }, {
     exitedBusy: 'Claude 意外退出了，刚才的事没做完，再说一句就会接着做。',
     exitedIdle: 'Claude 退出了，再说话会自动接上。',
     mcp: '审批通道没连上，Claude 要做的事都会被拒绝。',
     notReceived: 'Claude 没有收到这句话，再说一遍。',
     forkFailed: '没接上电脑上的对话，还在手表原来的对话里。',
+    branchFailed: '没能分出新的对话，还在原来那段里。',
   });
 });
 
@@ -732,7 +733,7 @@ test('a second turn is its own: thinking until a tool is used, timed from when i
   await say('二');
   procs.last().print(ev.init());
   t.mock.timers.tick(3_000);
-  assert.deepEqual(seen, [['working', { project: 'alpha', tool: null, summary: '', startedAt: 7_000 }]]);
+  assert.deepEqual(seen, [['working', { project: 'alpha', tool: null, summary: '', todo: null, startedAt: 7_000 }]]);
   assert.equal(await speak('status'), statusText({ project: 'alpha', running: true, busy: true, tool: null, summary: '', elapsedMs: 3_000, turns: 2, resumable: true }));
 });
 
@@ -752,8 +753,8 @@ test('a tool in use with no turn announced before it begins the turn', (t) => {
   manager.start();
   procs.last().print(ev.tool('Bash', { command: 'ls' }));
   assert.deepEqual(seen, [
-    ['working', { project: 'alpha', tool: null, summary: '', startedAt: 0 }],
-    ['working', { project: 'alpha', tool: 'Bash', summary: 'ls', startedAt: 0 }],
+    ['working', { project: 'alpha', tool: null, summary: '', todo: null, startedAt: 0 }],
+    ['working', { project: 'alpha', tool: 'Bash', summary: 'ls', todo: null, startedAt: 0 }],
   ]);
 });
 
@@ -768,7 +769,7 @@ test('a turn after a compaction is a reply again; the compaction itself was not 
   await say('二');
   answer(procs.last());
   const replies = seen.filter(([name]) => name === 'reply').map(([, reply]) => [reply.kind, reply.turns, reply.voice]);
-  assert.deepEqual(replies, [['reply', 1, '好了。'], ['compact', 1, '压缩完了，上下文少了80%。'], ['reply', 2, '好了。']]);
+  assert.deepEqual(replies, [['reply', 1, '好了。'], ['compact', 1, '压缩完了，上下文少了 80%。'], ['reply', 2, '好了。']]);
 });
 
 test('what claude said about one failed turn does not colour the next failed turn', async (t) => {

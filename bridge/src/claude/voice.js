@@ -2,6 +2,14 @@
 
 // Appended to Claude's system prompt. Tried live on 1 Oct 2026 (claude 2.1.285, Opus 5.5): a Chinese question got a Chinese
 // <voice> line, an English one an English line, and the line closed every final reply.
+// `tongue`: the language of the line where they want the same one always: zh or en.
+export const voiceRules = (talk = 'normal', tongue = 'auto') =>
+  VOICE_RULES.replace(LENGTH, { short: 'one short sentence', long: 'three to five short sentences' }[talk] ?? LENGTH).replace(
+    SPOKEN,
+    { zh: 'always in Chinese, whatever the language of the rest', en: 'always in English, whatever the language of the rest' }[tongue] ?? SPOKEN,
+  );
+const SPOKEN = 'in the language the user is speaking';
+const LENGTH = 'one or two short sentences';
 export const VOICE_RULES =
   'Your replies reach the user through a small voice remote on their wrist: a tiny screen and a speaker. ' +
   'End every final reply with one line of the form <voice>one or two short sentences</voice>. ' +
@@ -9,6 +17,7 @@ export const VOICE_RULES =
   'Inside the tag use no code, no markdown, no file paths, no URLs and no tool names. ' +
   'Everything before the tag is shown on the computer and may be as long as it needs to be.';
 
+export const maxVoice = (talk) => ({ short: 90, long: 420 })[talk] ?? MAX_VOICE_CHARS;
 export const MAX_VOICE_CHARS = 160; // a tagged line longer than this is cut at a sentence end: it is one or two short sentences
 export const FALLBACK_CHARS = 60; // spec 6.4: with no tag, the reply's first sentence, at most this many characters
 
@@ -81,7 +90,7 @@ function firstSentence(reply) {
 
 // {voice, screen, tagged}. `voice` is what to say aloud: the last <voice> block of the reply, with any markdown inside it
 // removed, or, with no usable block, the first sentence of the reply. `screen` is the reply without the block.
-export function extractVoice(reply) {
+export function extractVoice(reply, { max = MAX_VOICE_CHARS } = {}) {
   const text = typeof reply === 'string' ? reply : '';
   let voice = '';
   let screen = text.trim();
@@ -97,6 +106,6 @@ export function extractVoice(reply) {
       screen = text.slice(0, open).trim();
     }
   }
-  if (voice) return { voice: limit(voice, MAX_VOICE_CHARS), screen, tagged: true };
+  if (voice) return { voice: limit(voice, max), screen, tagged: true };
   return { voice: limit(firstSentence(screen), FALLBACK_CHARS), screen, tagged: false };
 }

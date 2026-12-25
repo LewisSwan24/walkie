@@ -47,34 +47,34 @@ test('input of any shape gives a string, and no more than the limit, cut by char
 
 test('a time is read aloud in seconds, minutes and hours, and nothing else gives zero', () => {
   const t = (...a) => spokenElapsed(a.reduce((sum, v, i) => sum + v * [3600000, 60000, 1000][i], 0));
-  assert.equal(spokenElapsed(0), '0秒');
-  assert.equal(spokenElapsed(999), '0秒');
-  assert.equal(spokenElapsed(45_000), '45秒');
-  assert.equal(spokenElapsed(59_999), '59秒');
-  assert.equal(spokenElapsed(60_000), '1分钟');
-  assert.equal(t(0, 2, 15), '2分15秒');
-  assert.equal(t(0, 59, 59), '59分59秒');
-  assert.equal(t(1, 0, 0), '1小时');
-  assert.equal(t(1, 5, 30), '1小时5分钟');
-  assert.equal(t(25, 0, 0), '25小时');
-  for (const bad of [-5, NaN, Infinity, undefined, null, '12']) assert.equal(spokenElapsed(bad), '0秒', String(bad));
+  assert.equal(spokenElapsed(0), '0 秒');
+  assert.equal(spokenElapsed(999), '0 秒');
+  assert.equal(spokenElapsed(45_000), '45 秒');
+  assert.equal(spokenElapsed(59_999), '59 秒');
+  assert.equal(spokenElapsed(60_000), '1 分钟');
+  assert.equal(t(0, 2, 15), '2 分 15 秒');
+  assert.equal(t(0, 59, 59), '59 分 59 秒');
+  assert.equal(t(1, 0, 0), '1 小时');
+  assert.equal(t(1, 5, 30), '1 小时 5 分钟');
+  assert.equal(t(25, 0, 0), '25 小时');
+  for (const bad of [-5, NaN, Infinity, undefined, null, '12']) assert.equal(spokenElapsed(bad), '0 秒', String(bad));
 });
 
 const base = { project: 'walkie', running: true, busy: false, tool: '', summary: '', elapsedMs: null, turns: 0, resumable: false };
 
 test('no process: it says so, and whether the last conversation will be picked up again', () => {
-  assert.equal(statusText({ ...base, running: false, resumable: true }), 'walkie没在运行，上次的对话还在，说话就接着做。');
-  assert.equal(statusText({ ...base, running: false }), 'walkie没在运行，说话就开始新对话。');
+  assert.equal(statusText({ ...base, running: false, resumable: true }), 'walkie 没在运行，上次的对话还在，说话就接着做。');
+  assert.equal(statusText({ ...base, running: false }), 'walkie 没在运行，说话就开始新对话。');
 });
 
 test('a process with nothing to do says it waits, and after work says how much it did and how long the last turn took', () => {
-  assert.equal(statusText(base), 'walkie已经待命，等你说话。');
-  assert.equal(statusText({ ...base, turns: 3, elapsedMs: 135_000 }), 'walkie空闲，这个对话做了3轮，上一轮用了2分15秒。');
-  assert.equal(statusText({ ...base, turns: 3, elapsedMs: null }), 'walkie空闲，这个对话做了3轮。');
+  assert.equal(statusText(base), 'walkie 已经待命，等你说话。');
+  assert.equal(statusText({ ...base, turns: 3, elapsedMs: 135_000 }), 'walkie 空闲，这个对话做了 3 轮，上一轮用了 2 分 15 秒。');
+  assert.equal(statusText({ ...base, turns: 3, elapsedMs: null }), 'walkie 空闲，这个对话做了 3 轮。');
 });
 
 test('a turn under way says what the last tool is doing, how long it has gone on and which turn it is', () => {
-  assert.equal(statusText({ ...base, busy: true, tool: 'Bash', summary: 'Run the tests', elapsedMs: 135_000, turns: 3 }), 'walkie在忙，在用Bash：Run the tests，已经2分15秒，这是第3轮。');
-  assert.equal(statusText({ ...base, busy: true, tool: 'Read', elapsedMs: 4000, turns: 1 }), 'walkie在忙，在用Read，已经4秒，这是第1轮。');
-  assert.equal(statusText({ ...base, busy: true, elapsedMs: 800, turns: 1 }), 'walkie在忙，还在想，已经0秒，这是第1轮。');
+  assert.equal(statusText({ ...base, busy: true, tool: 'Bash', summary: 'Run the tests', elapsedMs: 135_000, turns: 3 }), 'walkie 在忙，在用 Bash：Run the tests，已经 2 分 15 秒，这是第 3 轮。');
+  assert.equal(statusText({ ...base, busy: true, tool: 'Read', elapsedMs: 4000, turns: 1 }), 'walkie 在忙，在用 Read，已经 4 秒，这是第 1 轮。');
+  assert.equal(statusText({ ...base, busy: true, elapsedMs: 800, turns: 1 }), 'walkie 在忙，还在想，已经 0 秒，这是第 1 轮。');
 });

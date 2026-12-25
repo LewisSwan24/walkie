@@ -1,6 +1,6 @@
 // What `claude -p --output-format stream-json --verbose` prints, as the events the session manager acts on (spec 6.4).
 // Written against the events recorded on 1 Oct 2026 (claude 2.1.285); test/claude/fixtures holds them. Everything the
-// manager does not need (hook progress, thinking, rate limit news, tool output) is dropped here, so a new kind of event
+// manager does not need (hook progress, thinking, tool output) is dropped here, so a new kind of event
 // from a newer claude never reaches it, and an event it does need that changes shape shows up as a failing fixture.
 
 export const MAX_LINE = 32 * 1024 * 1024; // one event is one line; a Write of a big file makes a big line
@@ -52,12 +52,23 @@ function usageOf(u) {
   return { input: num(u?.input_tokens), cacheWrite: num(u?.cache_creation_input_tokens), cacheRead: num(u?.cache_read_input_tokens), output: num(u?.output_tokens) };
 }
 
+// How much each model of the turn has room for, as claude says it: {model: tokens}.
+function windowsOf(models) {
+  const out = {};
+  if (models !== null && typeof models === 'object') for (const [name, m] of Object.entries(models)) if (num(m?.contextWindow) > 0) out[name] = m.contextWindow;
+  return out;
+}
+
 // The events one raw event stands for, in order. Most raw events stand for none.
 //   {kind: 'init', sessionId, model, walkie}   a turn begins (claude prints it at the start of EVERY turn, not once per
 //                                              process); `walkie` is the permission server's connection status, or null
 //   {kind: 'tool', id, name, input}            a tool_use block
+//   {kind: 'output', callId, text, failed}     what a tool answered, for tests.js; it is not kept
+//   {kind: 'numbered', callId, number}         the answer to a TaskCreate: which number the new line of its list has (todo.js)
 //   {kind: 'text', text}                       a text block
+//   {kind: 'context', tokens}                  how much of the conversation the model had before it for this message, and what it wrote
 //   {kind: 'api-error', code, text}            claude's own message for an API failure: `code` is its `error` field
+//   {kind: 'limits', info}                     how much of the subscription's windows is used (limits.js)
 //   {kind: 'compacting'}                       /compact started
 //   {kind: 'compacted', trigger, preTokens, postTokens, durationMs}
 //   {kind: 'result', ok, subtype, text, errors, apiStatus, terminal, sessionId, turns, durationMs, costUsd, usage, denials}
@@ -77,6 +88,7 @@ export function interpret(event) {
     }
     return [];
   }
+  if (event.type === 'rate_limit_event') return event.rate_limit_info ? [{ kind: 'limits', info: event.rate_limit_info }] : [];
   if (event.type === 'assistant') {
     const blocks = Array.isArray(event.message?.content) ? event.message.content : [];
     const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text);
@@ -86,7 +98,21 @@ export function interpret(event) {
       if (b?.type === 'text' && typeof b.text === 'string' && b.text.trim()) out.push({ kind: 'text', text: b.text });
       else if (b?.type === 'tool_use' && typeof b.name === 'string') out.push({ kind: 'tool', id: String(b.id ?? ''), name: b.name, input: b.input !== null && typeof b.input === 'object' ? b.input : {} });
     }
+    // A helper Claude started has a context of its own.
+    const u = usageOf(event.message?.usage);
+    const tokens = u.input + u.cacheWrite + u.cacheRead + u.output;
+    if (tokens && !event.parent_tool_use_id) out.push({ kind: 'context', tokens });
     return out;
+  }
+  if (event.type === 'user') {
+    const blocks = Array.isArray(event.message?.content) ? event.message.content : [];
+    return blocks.flatMap((b) => {
+      if (b?.type !== 'tool_result') return [];
+      const said = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((c) => (typeof c?.text === 'string' ? c.text : '')).join('\n') : '';
+      const callId = String(b.tool_use_id ?? '');
+      const m = /^Task #(\d+) created/.exec(said);
+      return m ? [{ kind: 'numbered', callId, number: m[1] }] : said ? [{ kind: 'output', callId, text: said, failed: b.is_error === true }] : [];
+    });
   }
   if (event.type === 'result') {
     return [
@@ -103,6 +129,7 @@ export function interpret(event) {
         durationMs: num(event.duration_ms),
         costUsd: num(event.total_cost_usd),
         usage: usageOf(event.usage),
+        windows: windowsOf(event.modelUsage),
         denials: Array.isArray(event.permission_denials) ? event.permission_denials.map((d) => ({ tool: String(d?.tool_name ?? ''), id: String(d?.tool_use_id ?? '') })) : [],
       },
     ];
@@ -110,7 +137,7 @@ export function interpret(event) {
   return [];
 }
 
-// The line `claude` is sent for a user message: an input event of stream-json.
-export function userLine(text) {
-  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`;
+// The line `claude` is sent for a user message: an input event of stream-json. `blocks`: pictures and files that go before the words.
+export function userLine(text, blocks = []) {
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [...blocks, { type: 'text', text }] } })}\n`;
 }
