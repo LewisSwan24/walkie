@@ -37,6 +37,8 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 - **An empty transcript from OpenAI now gets one try on Gemini** (spec §10), the case of the one speech miss above. Tested with stand-ins only; neither provider has been called with it.
 - **The classifier prompt as worded now.** Stage 0 measured it when it called the person "he"; the wording that says "they" has not been run against OpenAI or Gemini.
 
+- **Everything under "Unreleased" in [the changelog](../CHANGELOG.md).** Written on 24 and 25 Dec 2026. The automated tests pass (25 Dec 2026), but most of these additions have no test of their own, and none has run on the S3. The answers to Claude's questions, the hooks, `--effort` and plan mode follow Claude Code's documentation and have not been tried with it.
+
 ## Known problems
 
 - **Frames lost on the link.** About one frame in a thousand of about 1 KB arrives damaged from the S3 to the PC, cause not found. Key presses, approvals and their answers, screens, commands and the end of a reply are now numbered and sent again until they are confirmed (protocol/frames.md, "Messages that must arrive"): with one frame in fifty lost, 500 of them arrived exactly once and the slowest took about 0.2 s, against a stand-in S3. **This needs the new firmware, which has not run on the S3**; with older firmware a lost key or approval answer still leaves the bridge waiting until the 55 s deny. A take whose last frame is lost still ends, and a lost CREDIT is made up for by the next one. Not covered: a reply frame lost on the way to the S3, which is a 20 ms gap and makes the playback window smaller until the next HELLO. PC to S3, a burst lost frames until the recording was paced (four frames, then 5 ms).
@@ -51,5 +53,5 @@ None of these touch an S3, a microphone, a speech provider or a deployed relay.
 From `docs/superpowers/specs/2026-10-03-walkie-stage3-outside-design.md` §7:
 
 - The relay is on `fly.dev`; networks that block it cannot reach it.
-- A device in the wrong hands exposes the pairing key and the saved Wi-Fi passwords. Re-pairing revokes the key; there is no remote wipe.
+- A device in the wrong hands exposes the pairing key and the saved Wi-Fi passwords to somebody who can read its flash. The key lock keeps others from using it, `walkie lost` erases it when it can be reached, and re-pairing or `walkie lost` revokes the key either way.
 - Moving between USB and Wi-Fi abandons the turn in progress, and one PC pairs with one device.
