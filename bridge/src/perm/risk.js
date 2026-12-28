@@ -57,6 +57,7 @@ export function riskOf({ tool, input, folder = null }) {
     const kind = COMMANDS.find(([, pattern]) => pattern.test(command))?.[0];
     return kind ? { kind, text: T[kind] } : null;
   }
+  if (tool === 'CronCreate') return { kind: 'startup', text: T.startup };
   const key = FILES.get(tool);
   if (!key || typeof i[key] !== 'string' || !i[key]) return null;
   const target = path.resolve(folder ?? '.', i[key]);

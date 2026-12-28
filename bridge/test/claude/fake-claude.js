@@ -12,11 +12,22 @@
 //   stateDir      where a session is kept between processes, so that `--resume <id>` finds it (without it nothing is found)
 //   argsFile      every start appends {argv, cwd, pid, claudeVars} to this file, one JSON line; claudeVars are the names of the
 //                 environment variables it was given that start with CLAUDE or ANTHROPIC (what `--clean-env` takes out)
+//   settingsMode  the permission mode of their own settings; one on the command line goes before it, as with the real one. In 'auto' and
+//                 'bypassPermissions' nobody is asked
+//   stuckMode     a mode it starts in whatever it is told
+//   rules         true: the settings files, rules and hooks count as they do for the real one (like-claude.js), read from CLAUDE_CONFIG_DIR
+//                 and the project; without it every call goes to the permission tool
+//   agentMode     the mode of the helper agent that makes the calls, with `rules`
 //   mcpTimeoutMs  how long a call to the permission tool may wait; the real client gives up at about 60 s (default 60000)
 //
 // What a message says decides what happens (the first message of a turn; the others are merged):
 //   /compact          compacts the conversation
 //   !write <file>     the model asks to Write <file> (default note.txt) in its folder: that needs the walkie approval
+//   !call <tool> <json>   the model asks for that call (Bash, Write)
+//   !run <command>    the model asks to run it with Bash; when it is allowed it really runs, in its folder
+//   !edit <file> <old> => <new>   the model asks to Edit; when it is allowed the file is really changed
+//   !ask              the model asks a question with two answers (AskUserQuestion)
+//   !say <text>       the reply is this text, both to read and to hear
 //   !sleep <ms>       the model runs a Bash command that takes that long
 //   !big <n>          the reply text is n characters long
 //   !junk             a line that is not JSON is printed first
@@ -24,10 +35,12 @@
 //   !crash            the process dies with exit code 1 in the middle of the turn
 //   anything else     "I heard: <text>"
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { mcpClient } from '../helpers/mcp-client.js';
+import { whoAnswers } from './like-claude.js';
 
 const cfg = { bootMs: 0, turnMs: 0, stateDir: null, argsFile: null, mcpTimeoutMs: 60_000, ...JSON.parse(process.env.FAKE_CLAUDE || '{}') };
 const argv = process.argv.slice(2);
@@ -45,7 +58,7 @@ function leave(code) {
 
 // ---- the command line
 
-const VALUE_FLAGS = ['--input-format', '--output-format', '--model', '--mcp-config', '--permission-prompt-tool', '--append-system-prompt', '--resume'];
+const VALUE_FLAGS = ['--input-format', '--output-format', '--model', '--mcp-config', '--permission-prompt-tool', '--append-system-prompt', '--resume', '--permission-mode', '--settings', '--setting-sources'];
 const flags = new Set();
 const values = {};
 for (let i = 0; i < argv.length; i++) {
@@ -76,6 +89,7 @@ function usageError() {
 
 const resume = values['--resume'] ?? null;
 const model = values['--model'];
+const mode = cfg.stuckMode ?? values['--permission-mode'] ?? cfg.settingsMode ?? 'default';
 const sessionId = resume ?? randomUUID();
 const sessionFile = cfg.stateDir ? path.join(cfg.stateDir, `${sessionId}.json`) : null;
 let turns = 0;
@@ -108,7 +122,7 @@ async function connectMcp() {
 // ---- events, as recorded
 
 const hook = (subtype, id, name) => ({ type: 'system', subtype, hook_id: id, hook_name: name, hook_event: 'SessionStart', ...(subtype === 'hook_response' ? { output: '', stdout: '', stderr: '', exit_code: 0, outcome: 'success' } : {}), session_id: sessionId });
-const init = () => ({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sessionId, tools: ['Bash', 'Edit', 'Glob', 'Read', 'Write'], mcp_servers: [{ name: 'walkie', status: mcpStatus, source: 'dynamic' }], model, permissionMode: 'default', apiKeySource: 'none', claude_code_version: '2.1.285', output_style: 'default' });
+const init = () => ({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sessionId, tools: ['Bash', 'Edit', 'Glob', 'Read', 'Write'], mcp_servers: [{ name: 'walkie', status: mcpStatus, source: 'dynamic' }], model, permissionMode: mode, apiKeySource: 'none', claude_code_version: '2.1.285', output_style: 'default' });
 const thinkingTokens = () => ({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50, estimated_tokens_delta: 50, session_id: sessionId });
 const rateLimit = () => ({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', isUsingOverage: false }, session_id: sessionId });
 const assistant = (content) => ({ type: 'assistant', message: { model, id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', content, stop_reason: null, stop_sequence: null }, parent_tool_use_id: null, session_id: sessionId });
@@ -162,6 +176,12 @@ function apiError(started, code, status, text) {
 
 // Asks the walkie permission tool, as the real client does, and gives up after mcpTimeoutMs.
 async function askPermission(args) {
+  if (['auto', 'bypassPermissions'].includes(mode)) return { behavior: 'allow' };
+  if (cfg.rules) {
+    const agent = cfg.agentMode === 'bypassPermissions' || mode === 'plan' ? mode : (cfg.agentMode ?? mode);
+    const who = await whoAnswers({ tool: args.tool_name, input: args.input, mode: agent, cwd: process.cwd(), home: process.env.CLAUDE_CONFIG_DIR, flagSettings: JSON.parse(values['--settings'] ?? '{}'), sources: values['--setting-sources'] });
+    if (who === 'run') return { behavior: 'allow' };
+  }
   if (!mcp) return { behavior: 'deny', message: 'mcp__walkie__approve is not connected' };
   try {
     return await mcp.client.approve(args, AbortSignal.timeout(cfg.mcpTimeoutMs));
@@ -192,6 +212,31 @@ async function write(started, file) {
   return finish(started, `I could not create ${file}: the Write tool timed out twice.`, `I could not make ${file}, it timed out.`);
 }
 
+// Asks about one call, does it when it is allowed, and ends the turn with what came of it.
+async function asked(started, name, input, work) {
+  const call = toolUse(name, input);
+  out(call.event);
+  const verdict = await askPermission({ tool_name: name, input, tool_use_id: call.id });
+  if (verdict.behavior !== 'allow') {
+    out(toolResult(call.id, verdict.message ?? 'timed out', true));
+    return finish(started, `Refused: ${verdict.message ?? 'timed out'}`, 'It was refused.', [{ tool_name: name, tool_use_id: call.id, tool_input: input }]);
+  }
+  const { text, bad = false } = work(verdict.updatedInput ?? input);
+  out(toolResult(call.id, text, bad));
+  return finish(started, `${name} ${bad ? 'failed' : 'done'}:\n${text}`, bad ? 'It failed.' : 'It is done.');
+}
+
+const shell = ({ command }) => {
+  const r = spawnSync(command, { shell: true, encoding: 'utf8', cwd: process.cwd(), windowsHide: true });
+  return { text: `${r.stdout}${r.stderr}`.trim(), bad: r.status !== 0 };
+};
+const edit = ({ file_path: file, old_string: before, new_string: after }) => {
+  const text = fs.readFileSync(file, 'utf8');
+  if (!text.includes(before)) return { text: 'String to replace not found', bad: true };
+  fs.writeFileSync(file, text.replace(before, () => after));
+  return { text: 'The file has been updated.' };
+};
+
 async function compact(started) {
   const id = randomUUID();
   out({ type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId });
@@ -220,6 +265,22 @@ async function runTurn() {
   switch (command) {
     case 'write':
       return write(started, rest.trim() || 'note.txt');
+    case 'call': {
+      const [, tool, json] = /^(\w+) (.*)$/s.exec(rest);
+      return asked(started, tool, JSON.parse(json), tool === 'Bash' ? shell : (i) => (fs.writeFileSync(path.resolve(i.file_path), i.content), { text: 'File created' }));
+    }
+    case 'run':
+      return asked(started, 'Bash', { command: rest.trim(), description: 'Run it' }, shell);
+    case 'edit': {
+      const [, file, before, after] = /^(\S+)\s+(.*?)\s*=>\s*(.*)$/s.exec(rest);
+      return asked(started, 'Edit', { file_path: path.resolve(file), old_string: before, new_string: after }, edit);
+    }
+    case 'ask': {
+      const questions = [{ question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Blue', description: 'calm' }, { label: 'Red', description: 'loud' }] }];
+      return asked(started, 'AskUserQuestion', { questions }, (input) => ({ text: JSON.stringify(input.answers ?? null) }));
+    }
+    case 'say':
+      return finish(started, rest, rest);
     case 'sleep': {
       const ms = Number(rest) || 0;
       const running = toolUse('Bash', { command: `sleep ${Math.ceil(ms / 1000)}`, description: `Wait ${ms} ms` });

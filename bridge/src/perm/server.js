@@ -96,8 +96,10 @@ function readBody(req, maxBody) {
 // questions, in the input of the tool that asked) or {behavior: 'deny', message}. `signal` aborts when
 // Claude Code drops the connection before an answer. An answer that cannot be given is a deny: this fails closed.
 // `log(text)` hears what was asked about (the tool's name, never its input) and what was answered.
+// `gate({tool, input, mode, project})`: perm/gate.js, asked before a call that can change something; true sends it to `decide`. One that
+// fails counts as true.
 // `progress(text, project)`: a line for the wrist; returns what Claude reads back. Without it that tool is not offered.
-export function createPermServer({ decide, progress = null, remind = null, token = randomBytes(32).toString('hex'), host = '127.0.0.1', port = 0, maxBody = MAX_BODY, log = () => {} }) {
+export function createPermServer({ decide, progress = null, remind = null, gate = () => true, token = randomBytes(32).toString('hex'), host = '127.0.0.1', port = 0, maxBody = MAX_BODY, log = () => {} }) {
   let server = null;
   let hostPort = '';
   const waiting = new Set(); // the abort controllers of the requests that have been read and not yet answered
@@ -156,6 +158,17 @@ export function createPermServer({ decide, progress = null, remind = null, token
     }
   }
 
+  // The answer to a PreToolUse hook: "ask", or nothing at all, which leaves it to Claude Code. Never "allow".
+  function hooked(event, project) {
+    let ask = true;
+    try {
+      ask = gate({ tool: event?.tool_name, input: event?.tool_input ?? {}, mode: event?.permission_mode, ...(project ? { project } : {}) }) !== false;
+    } catch (err) {
+      log(`perm: the look before ${event?.tool_name} failed: ${err.message}`);
+    }
+    return ask ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'walkie' } } : {};
+  }
+
   // A refusal may leave the request body unread on a socket the client means to reuse; closing the connection is the safe end.
   function send(res, status, body, headers = {}) {
     const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
@@ -174,8 +187,8 @@ export function createPermServer({ decide, progress = null, remind = null, token
       if (req.headers.origin) return send(res, 403, 'no browsers'); // an MCP client sends no Origin; a web page would
       const auth = req.headers.authorization ?? '';
       if (!auth.startsWith('Bearer ') || !sameToken(auth.slice(7), token)) return send(res, 401, 'unauthorized', { 'www-authenticate': 'Bearer' });
-      const route = /^\/mcp(?:\/([^/]+))?$/.exec(new URL(req.url, 'http://walkie').pathname);
-      const project = route?.[1] === undefined ? null : nameIn(route[1]); // /mcp/<project>: which session asks
+      const route = /^\/(mcp|gate)(?:\/([^/]+))?$/.exec(new URL(req.url, 'http://walkie').pathname);
+      const project = route?.[2] === undefined ? null : nameIn(route[2]); // /mcp/<project>: which session asks
       if (!route || project === '') return send(res, 404, 'not found');
       if (req.method !== 'POST') return send(res, 405, 'POST only', { allow: 'POST' });
       if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return send(res, 415, 'send application/json');
@@ -185,6 +198,7 @@ export function createPermServer({ decide, progress = null, remind = null, token
       } catch (err) {
         return send(res, err instanceof RpcError ? 413 : 400, rpcError(null, err instanceof RpcError ? err.code : -32700, err instanceof RpcError ? err.message : 'parse error'));
       }
+      if (route[1] === 'gate') return send(res, 200, hooked(parsed, project));
       const gone = new AbortController();
       waiting.add(gone);
       res.on('close', () => {

@@ -45,7 +45,7 @@ Press the side key on the clock and a list opens: your projects, phrases you oft
 - **Several projects at once.** Switching leaves the project you came from at work. Its answer waits for you with a sound and a line under the clock. `claude.maxSessions` in `bridge/config.json` says how many may run (3).
 - **History.** What you said and what Claude answered is kept on the PC for 30 days, to search on the page or read again on the watch.
 - **On your phone.** The page has a switch that opens it to phones in the same network, through a link that holds a secret. A phone never answers a request, and types only when you allow that too.
-- **Approval rules.** `walkie rules` keeps standing answers, by tool, command and folder. Without one, everything is asked on the wrist. Allow rules start switched off.
+- **Approval rules.** `walkie rules` keeps standing answers, by tool, command and folder. Without one, everything is asked on the wrist, except an ordinary command on your own Claude Code allow list. Allow rules start switched off.
 - **Claude Code at the PC.** After `walkie hooks install`, the watch tells you when a session in the desktop app or a terminal is done, once you have left the PC. With `--approvals` you can answer its requests from the wrist as well.
 - **Taking it back.** See what the last answer changed, and undo it from the wrist. "Make a checkpoint" before a big change keeps every file as it is, to come back to.
 - **A look before a commit.** When Claude asks to commit, walkie looks for keys and unsolved conflicts first. A find turns the request red, even where a rule allows commits.

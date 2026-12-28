@@ -13,9 +13,28 @@ export const PERMISSION_TOOL = 'mcp__walkie__approve';
 const PROGRESS_TOOL = 'mcp__walkie__progress'; // says a line on the wrist and does nothing else, so it is not asked about
 const REMIND_TOOL = 'mcp__walkie__remind'; // sets a reminder, which only tells them something (turn/claude-reminds.js); they hear that it was set
 
+// Every step has to come to the watch. Without a mode of its own a session starts in the one of their settings, and in 'auto' a classifier
+// answers in their place; it does so while planning as well. This goes over their settings and changes nothing in the file.
+export const ASKING_MODES = new Set(['default', 'manual', 'plan']); // 'manual' is another name for 'default' in newer versions
+// An ask rule goes before every allow rule and every hook that says yes; `Edit` stands for all the tools that change a file. The other
+// three are ones Claude Code never asks about by itself: a prompt that runs later in whatever session is open in the folder then, a message
+// to another session, and a new worktree, where an undo from the watch does not reach. For commands
+// perm/gate.js is asked. `onFailure` is for versions that know it (2.1.295).
+// A session that begins with a plan writes it into a file of Claude Code's own first, and an ask rule would send that file to the watch before the plan:
+// there perm/gate.js alone asks about files.
+const askAlways = (mcpUrl, mcpToken, hooksOff, plan) => {
+  const gate = { type: 'http', url: mcpUrl.replace(/\/mcp(?=\/|$)/, '/gate'), headers: { Authorization: `Bearer ${mcpToken}` }, timeout: 10, onFailure: 'block' };
+  return JSON.stringify({
+    permissions: { disableAutoMode: 'disable', disableBypassPermissionsMode: 'disable', ask: [...(plan && !hooksOff ? [] : ['Edit']), 'CronCreate', 'SendMessage', 'EnterWorktree', ...(hooksOff ? ['Bash', 'PowerShell'] : [])] },
+    sandbox: { autoAllowBashIfSandboxed: false },
+    hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit', hooks: [gate] }] },
+  });
+};
+
+// `untrusted` and `hooksOff` come from their-settings.js.
 // The arguments after the command, as in spec 6.4. The MCP config is one JSON argument: nothing here passes through a shell.
 // `effort` null is Claude Code's own; `plan` starts it in plan mode, where it may read and has to have its plan approved first.
-export function claudeArgs({ model, effort = null, plan = false, talk = 'normal', tongue = 'auto', mcpUrl, mcpToken, resume = null, fork = false }) {
+export function claudeArgs({ model, effort = null, plan = false, talk = 'normal', tongue = 'auto', mcpUrl, mcpToken, resume = null, fork = false, untrusted = false, hooksOff = false }) {
   const mcpConfig = { mcpServers: { walkie: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${mcpToken}` } } } };
   return [
     '-p',
@@ -24,7 +43,9 @@ export function claudeArgs({ model, effort = null, plan = false, talk = 'normal'
     '--verbose',
     '--model', model,
     ...(effort ? ['--effort', effort] : []),
-    ...(plan ? ['--permission-mode', 'plan'] : []),
+    '--permission-mode', plan ? 'plan' : 'default',
+    '--settings', askAlways(mcpUrl, mcpToken, hooksOff, plan),
+    ...(untrusted ? ['--setting-sources', 'user'] : []),
     '--strict-mcp-config',
     '--mcp-config', JSON.stringify(mcpConfig),
     '--permission-prompt-tool', PERMISSION_TOOL,

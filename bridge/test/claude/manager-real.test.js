@@ -119,6 +119,27 @@ test('a Write is asked about on the wrist, and happens only if they allow it', a
   assert.ok(of('working').some((w) => w.tool === 'Write'));
 });
 
+test('a Write is asked about on the wrist also when their own Claude Code settings start in auto mode', async (t) => {
+  const { approvals, shown, project, say, idles } = await world(t, { fake: { settingsMode: 'auto' } });
+  await say('!write note.txt');
+  await until(() => shown.length === 1 || existsSync(join(project, 'note.txt')), 'the request');
+  assert.equal(shown.length, 1);
+  assert.equal(existsSync(join(project, 'note.txt')), false);
+  approvals.answer(shown[0].id, { allow: false });
+  await until(idles(1), 'the end');
+  assert.equal(existsSync(join(project, 'note.txt')), false);
+});
+
+test('a Claude that starts in a mode that does not ask is stopped before it does anything, and they are told', async (t) => {
+  const { shown, of, project, say, idles } = await world(t, { fake: { stuckMode: 'auto', turnMs: 3000 } });
+  await say('!write note.txt');
+  await until(idles(1), 'the end');
+  assert.deepEqual(of('failure').map((f) => f.kind), ['unasked']);
+  await new Promise((resolve) => setTimeout(resolve, 3500)); // longer than the model would have taken to get to the file
+  assert.equal(shown.length, 0);
+  assert.equal(existsSync(join(project, 'note.txt')), false);
+});
+
 test('a Write they refuse does not happen, and Claude is told', async (t) => {
   const { approvals, shown, of, project, say, idles } = await world(t);
   await say('!write out.txt');

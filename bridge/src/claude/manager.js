@@ -23,7 +23,8 @@ import { latestDesktopSession, projectDir } from '../handoff/find.js';
 import { listTalks } from '../handoff/list.js';
 import { classifyFailure, MESSAGES } from './errors.js';
 import { createLimits } from './limits.js';
-import { claudeArgs, spawnClaude } from './process.js';
+import { ASKING_MODES, claudeArgs, spawnClaude } from './process.js';
+import { theirSettings } from './their-settings.js';
 import { statusText, toolSummary } from './status.js';
 import { interpret } from './stream.js';
 import { createTestWatch } from './tests.js';
@@ -59,6 +60,7 @@ export const NOTICE = strings({
   exitedBusy: ['Claude 意外退出了，刚才的事没做完，再说一句就会接着做。', 'Claude quit before it was done. Say something and it will carry on.'],
   exitedIdle: ['Claude 退出了，再说话会自动接上。', 'Claude quit. It will start again when you speak.'],
   mcp: ['审批通道没连上，Claude 要做的事都会被拒绝。', 'The approval channel is not connected, so everything Claude asks for will be denied.'],
+  untrusted: ['这个项目自带的 Claude 设置还没有人信任过，设置和 CLAUDE.md 都先不用。要用的话，在电脑上进这个文件夹运行一次 claude。', 'Nobody has trusted the Claude settings this project brings, so they and its CLAUDE.md are left out. To use them, run claude once in that folder at the PC.'],
   notReceived: ['Claude 没有收到这句话，再说一遍。', 'Claude did not get that. Say it again.'],
   branchFailed: ['没能分出新的对话，还在原来那段里。', 'The conversation could not be branched. This is still the first one.'],
   forkFailed: ['没接上电脑上的对话，还在手表原来的对话里。', 'The PC conversation could not be picked up. This is still the one from the walkie.'],
@@ -85,6 +87,7 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
   const events = new EventEmitter();
   events.setMaxListeners(40); // each part of walkie listens for itself
   const live = new Set(); // every process started and not yet seen to exit, so that close() can end them all
+  const toldUntrusted = new Set(); // the projects whose own settings are left out, told once
   const turns = new Map(); // project -> turns answered since this bridge started
   const steps = new Map(); // project -> what Claude did in its latest turn: [{id, tool, summary, at, ms?, failed?}], ms once it has answered
   const turnTimes = new Map(); // project -> its latest turn: {from, to}, to null while it runs
@@ -136,10 +139,15 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
     const fork = pending.get(project) ?? null;
     if (fork) resume = fork.from; // the PC's conversation, copied into a session of the watch's own
     const session = { project, proc: null, resumed: Boolean(resume), fork, gone: false, busy: false, tool: null, startedAt: 0, sent: [], idle: null, apiError: null, compacted: null, warnedMcp: false, totalUsd: 0, used: ++clock, todo: createTodo() };
+    const { untrusted, hooksOff } = theirSettings(folder, env ?? process.env);
+    if (untrusted && !toldUntrusted.has(project)) {
+      toldUntrusted.add(project);
+      emit('warning', { text: `${project}: ${NOTICE.untrusted}` });
+    }
     log(`claude: starting ${project}${fork ? ` and forking ${resume.slice(0, 8)}${fork.own ? '' : ' from the PC'}` : resume ? ` and resuming ${resume.slice(0, 8)}` : ''}`);
     try {
       session.proc = start(
-        { command: config.command, args: claudeArgs({ model: config.model, ...choices?.get(project), mcpUrl: most > 1 ? `${mcp.url}/${encodeURIComponent(project)}` : mcp.url, mcpToken: mcp.token, resume, fork: Boolean(fork) }), cwd: folder, env },
+        { command: config.command, args: claudeArgs({ model: config.model, ...choices?.get(project), mcpUrl: most > 1 ? `${mcp.url}/${encodeURIComponent(project)}` : mcp.url, mcpToken: mcp.token, resume, fork: Boolean(fork), untrusted, hooksOff }), cwd: folder, env },
         { onEvent: (raw) => onEvent(session, raw), onJunk: (line) => log(`claude: ${line.slice(0, MAX_JUNK_LOG)}`), onExit: (info) => onExit(session, info) },
       );
     } catch (err) {
@@ -271,6 +279,15 @@ export function createManager({ config, projects, store, mcp, start = spawnClaud
 
   // claude prints `init` at the start of every turn, so it is also how a turn nobody asked for in this process is noticed.
   function onInit(session, ev) {
+    // It would do things without asking: ended before it has read a word of the request.
+    if (ev.mode && !ASKING_MODES.has(ev.mode)) {
+      log(`claude: ${session.project} started in the mode ${ev.mode}, which does not ask; stopped`);
+      release(session);
+      void session.proc.kill();
+      emit('failure', about(session.project, { kind: 'unasked', message: MESSAGES.unasked }));
+      emit('idle', about(session.project, { project: session.project }));
+      return;
+    }
     session.model = ev.model;
     if (session.fork && pending.get(session.project) === session.fork) {
       pending.delete(session.project); // the fork exists now: its id is the session from here on

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path, { join } from 'node:path';
 import { createStateStore } from '../../src/config/state.js';
 import { MESSAGES } from '../../src/claude/errors.js';
 import { COMPACT_TEXT, CONTINUE_TEXT, createManager, NOTICE, SAY } from '../../src/claude/manager.js';
@@ -695,10 +697,29 @@ test('the words they hear and read', () => {
     exitedBusy: 'Claude 意外退出了，刚才的事没做完，再说一句就会接着做。',
     exitedIdle: 'Claude 退出了，再说话会自动接上。',
     mcp: '审批通道没连上，Claude 要做的事都会被拒绝。',
+    untrusted: '这个项目自带的 Claude 设置还没有人信任过，设置和 CLAUDE.md 都先不用。要用的话，在电脑上进这个文件夹运行一次 claude。',
     notReceived: 'Claude 没有收到这句话，再说一遍。',
     forkFailed: '没接上电脑上的对话，还在手表原来的对话里。',
     branchFailed: '没能分出新的对话，还在原来那段里。',
   });
+});
+
+test('a project whose settings nobody trusted starts without them, and they are told once', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'walkie-untrusted-'));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  mkdirSync(path.join(root, 'shop/.claude'), { recursive: true });
+  writeFileSync(path.join(root, 'shop/.claude/settings.json'), '{}');
+  const procs = createProcs();
+  const manager = createManager({ config: CONFIG, projects: [{ name: 'shop', path: path.join(root, 'shop') }], store: createStateStore({ file: null }), mcp: MCP, start: procs.start, env: { CLAUDE_CONFIG_DIR: path.join(root, 'none') } });
+  t.after(() => manager.close());
+  const told = [];
+  manager.on('warning', ({ text }) => told.push(text));
+  manager.start();
+  assert.ok(procs.last().spec.args.includes('--setting-sources'));
+  assert.deepEqual(told, [`shop: ${NOTICE.untrusted}`]);
+  manager.handle({ intent: 'new_session' });
+  manager.handle({ intent: 'to_claude', text: 'hello' });
+  assert.equal(told.length, 1);
 });
 
 test('a result that arrives when no turn was begun here still starts the hour again', (t) => {
