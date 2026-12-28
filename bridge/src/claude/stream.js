@@ -60,7 +60,7 @@ function windowsOf(models) {
 }
 
 // The events one raw event stands for, in order. Most raw events stand for none.
-//   {kind: 'init', sessionId, model, walkie}   a turn begins (claude prints it at the start of EVERY turn, not once per
+//   {kind: 'init', sessionId, model, walkie, mode}   a turn begins (claude prints it at the start of EVERY turn, not once per
 //                                              process); `walkie` is the permission server's connection status, or null
 //   {kind: 'tool', id, name, input}            a tool_use block
 //   {kind: 'output', callId, text, failed}     what a tool answered, for tests.js; it is not kept
@@ -79,7 +79,7 @@ export function interpret(event) {
   if (event.type === 'system') {
     if (event.subtype === 'init') {
       const walkie = Array.isArray(event.mcp_servers) ? event.mcp_servers.find((s) => s?.name === 'walkie') : null;
-      return [{ kind: 'init', sessionId: String(event.session_id ?? ''), model: String(event.model ?? ''), walkie: walkie?.status ?? null }];
+      return [{ kind: 'init', sessionId: String(event.session_id ?? ''), model: String(event.model ?? ''), walkie: walkie?.status ?? null, mode: String(event.permissionMode ?? '') }];
     }
     if (event.subtype === 'status' && event.status === 'compacting') return [{ kind: 'compacting' }];
     if (event.subtype === 'compact_boundary') {

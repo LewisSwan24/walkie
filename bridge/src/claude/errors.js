@@ -17,6 +17,7 @@ export const MESSAGES = strings({
   rate: ['Claude 额度用完了，等一会儿再试', 'The Claude limit is used up. Try again later.'],
   overloaded: ['Claude 现在太忙，等一会儿再试', 'Claude is overloaded. Try again later.'],
   network: ['连不上 Claude，检查电脑的网络', 'Claude cannot be reached. Check the network of the PC.'],
+  unasked: ['Claude Code 没按「每步都问」启动，先停下了。回电脑运行 claude update', 'Claude Code did not start in the mode that asks, so it was stopped. Run claude update at the PC.'],
   missing: ['找不到 claude 程序，回电脑检查安装', 'The claude program was not found. Check the installation at the PC.'],
 });
 

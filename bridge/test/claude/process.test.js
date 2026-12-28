@@ -32,6 +32,12 @@ test('the arguments are the ones in spec 6.4, and the MCP config is one JSON arg
     '--output-format', 'stream-json',
     '--verbose',
     '--model', 'claude-opus-5-5',
+    '--permission-mode', 'default',
+    '--settings', JSON.stringify({
+      permissions: { disableAutoMode: 'disable', disableBypassPermissionsMode: 'disable', ask: ['Edit', 'CronCreate', 'SendMessage', 'EnterWorktree'] },
+      sandbox: { autoAllowBashIfSandboxed: false },
+      hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit', hooks: [{ type: 'http', url: 'http://127.0.0.1:5123/gate', headers: { Authorization: 'Bearer abc123' }, timeout: 10, onFailure: 'block' }] }] },
+    }),
     '--strict-mcp-config',
     '--mcp-config', '{"mcpServers":{"walkie":{"type":"http","url":"http://127.0.0.1:5123/mcp","headers":{"Authorization":"Bearer abc123"}}}}',
     '--permission-prompt-tool', 'mcp__walkie__approve',
@@ -39,6 +45,25 @@ test('the arguments are the ones in spec 6.4, and the MCP config is one JSON arg
     '--append-system-prompt', VOICE_RULES,
   ]);
   assert.equal(PERMISSION_TOOL, 'mcp__walkie__approve');
+});
+
+test('every start names a mode that asks, with a plan first or without', () => {
+  const mode = (args) => args.filter((_, i) => args[i - 1] === '--permission-mode');
+  assert.deepEqual(mode(claudeArgs(ARGS)), ['default']);
+  assert.deepEqual(mode(claudeArgs({ ...ARGS, plan: true })), ['plan']);
+  assert.deepEqual(mode(claudeArgs({ ...ARGS, resume: 'abc-123', fork: true })), ['default']);
+});
+
+test('a project nobody trusted brings no settings, and with their hooks off every command is asked about', () => {
+  const after = (args, name) => args[args.indexOf(name) + 1];
+  assert.equal(claudeArgs(ARGS).includes('--setting-sources'), false);
+  assert.equal(after(claudeArgs({ ...ARGS, untrusted: true }), '--setting-sources'), 'user');
+  // With a plan first the file of the plan is not asked about, so files are left to the gate; with their hooks off there is no gate.
+  assert.deepEqual(JSON.parse(after(claudeArgs({ ...ARGS, plan: true }), '--settings')).permissions.ask, ['CronCreate', 'SendMessage', 'EnterWorktree']);
+  assert.ok(JSON.parse(after(claudeArgs({ ...ARGS, plan: true, hooksOff: true }), '--settings')).permissions.ask.includes('Edit'));
+  assert.deepEqual(JSON.parse(after(claudeArgs({ ...ARGS, hooksOff: true }), '--settings')).permissions.ask, ['Edit', 'CronCreate', 'SendMessage', 'EnterWorktree', 'Bash', 'PowerShell']);
+  const { hooks } = JSON.parse(after(claudeArgs({ ...ARGS, mcpUrl: 'http://127.0.0.1:5123/mcp/mcp' }), '--settings'));
+  assert.equal(hooks.PreToolUse[0].hooks[0].url, 'http://127.0.0.1:5123/gate/mcp');
 });
 
 test('a session to resume is added at the end and changes nothing else; none, null or an empty id adds nothing', () => {

@@ -8,7 +8,6 @@
 //    └ console   └──────────────────────────────────────────────────────────┘
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { createManager } from './claude/manager.js';
 import { hooksInstalled } from './commands/hooks.js';
@@ -52,6 +51,8 @@ import { watchRelayMatch } from './link/relay-match.js';
 import { createApprovals } from './perm/approvals.js';
 import { createDecide } from './perm/decide.js';
 import { createQuestions } from './perm/questions.js';
+import { claudeHome } from './claude/their-settings.js';
+import { createGate } from './perm/gate.js';
 import { riskOf } from './perm/risk.js';
 import { createRules } from './perm/rules.js';
 import { createPermServer } from './perm/server.js';
@@ -147,7 +148,7 @@ const HOUR_MS = 3_600_000;
 // timings, `makeNonce` the link's HELLO nonce. `master` is the pairing key, `adpcm` asks for ADPCM audio (see Link).
 // `home` is where `~/.claude` is looked for.
 // `relayHost()` is this PC's relay host; with a key, each link that comes up compares it with walkie's (relay-match.js).
-export async function startBridge({ config, projects, adapters, openPort, store, console: con = createConsole(), start, env, makeNonce, master, adpcm, retry = {}, turn: turnOptions = {}, home = homedir(), quit = null, relayHost = null, history = null, phrases = null, rules = null, github: standIn = {} }) { // standIn: {run, ci}, for the demo, which has nothing on GitHub
+export async function startBridge({ config, projects, adapters, openPort, store, console: con = createConsole(), start, env, makeNonce, master, adpcm, retry = {}, turn: turnOptions = {}, home, quit = null, relayHost = null, history = null, phrases = null, rules = null, github: standIn = {} }) { // standIn: {run, ci}, for the demo, which has nothing on GitHub
   const link = new Link({ openPort, makeNonce, master, adpcm, ...retry });
   if (master && relayHost) watchRelayMatch({ link, relayHost, log: con.log });
   const logbook = createLogbook();
@@ -158,7 +159,7 @@ export async function startBridge({ config, projects, adapters, openPort, store,
   const risk = ({ tool, input, project, found = null }) => found ?? riskOf({ tool, input, folder: projects.find((p) => p.name === (project ?? manager?.project()))?.path ?? null });
   const approvals = createApprovals({ timeoutMs: config.claude.approvalTimeoutSec * 1000, riskOf: risk, folderOf: (project) => folderOf(project ?? manager?.project()) });
   let decide = (request) => approvals.request(request);
-  const server = createPermServer({ decide: (request) => decide(request), progress: (text, project) => progress?.say(text, project) ?? 'Not said.', remind: (minutes, about, project, when) => claudeReminds?.(minutes, about, project, when) ?? 'Not set.', log: con.log });
+  const server = createPermServer({ decide: (request) => decide(request), gate: createGate({ riskOf: risk, plans: path.join(claudeHome({ home, env: env ?? process.env }), 'plans') }), progress: (text, project) => progress?.say(text, project) ?? 'Not said.', remind: (minutes, about, project, when) => claudeReminds?.(minutes, about, project, when) ?? 'Not set.', log: con.log });
   let claudeReminds = null;
   let progress = null;
   let manager = null;
