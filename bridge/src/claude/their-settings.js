@@ -1,7 +1,7 @@
 // What their Claude Code settings mean for a session of walkie's. In print mode Claude Code shows no trust dialog and uses the hooks, the
 // `env` and the skills a repository brings, trusted or not (docs: permissions, "What runs before you trust a folder"). So for a folder
 // nobody has trusted in a terminal, what it brings is left out. Everything here is only read.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -14,7 +14,15 @@ function json(file) {
     return {};
   }
 }
-const same = (p) => path.resolve(p).replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
+// One folder can be written in two ways: Windows has short names (RUNNER~1), and git writes the long one into a worktree.
+function real(p) {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return path.resolve(p); // gone, or not to be read
+  }
+}
+const same = (p) => real(p).replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 
 // The root of the repository `folder` is in, or null; for a worktree, that of the main checkout, as Claude Code does it.
 function repoOf(folder) {
