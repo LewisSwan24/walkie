@@ -19,4 +19,7 @@ export function execFile(name, ...rest) {
 export const exec = execFile;
 export const spawn = gone;
 export const spawnSync = (name) => ({ error: missing(name), status: null, stdout: '', stderr: '' });
-export default { execFile, exec, spawn, spawnSync };
+export function execFileSync(name) {
+  throw missing(name);
+}
+export default { execFile, execFileSync, exec, spawn, spawnSync };
