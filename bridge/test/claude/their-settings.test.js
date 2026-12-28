@@ -46,6 +46,39 @@ test('trust is that of the repository: its folders and its worktrees have it, a 
   assert.equal(w.untrusted('work/loose'), false); // no repository: the trust of the folder above covers it
 });
 
+test('skills count wherever Claude Code finds them: over the project up to the top of the repository, and in a folder further down', (t) => {
+  const w = world(t);
+  w.write('mono/app/a.json', {});
+  w.write('mono/packages/one/.claude/skills/s/SKILL.json', {});
+  w.git('mono', 'init', '-q');
+  assert.equal(w.untrusted('mono'), true, 'not added yet');
+  w.git('mono', 'add', '-A', '-f');
+  assert.equal(w.untrusted('mono'), true);
+  assert.equal(w.untrusted('mono/app'), false, 'beside the project');
+  w.git('mono', 'rm', '-r', '-q', '-f', 'packages');
+  assert.equal(w.untrusted('mono'), false);
+  for (const name of ['packages/two/.claude/skills', 'packages/two/.claude']) { // links that were committed; this PC may not make links itself
+    w.git('mono', 'update-index', '--add', '--cacheinfo', `120000,${execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: path.join(w.root, 'mono'), input: '../../elsewhere' }).toString().trim()},${name}`);
+    assert.equal(w.untrusted('mono'), true, name);
+    w.git('mono', 'rm', '-q', '--cached', name);
+  }
+  w.write('mono/packages/three/.Claude/Skills/s/SKILL.json', {});
+  assert.equal(w.untrusted('mono'), true, 'the same folder on Windows and macOS');
+  rmSync(path.join(w.root, 'mono/packages'), { recursive: true });
+  w.write('mono/.claude/commands/c.json', {});
+  assert.equal(w.untrusted('mono/app'), true);
+  w.trust('mono');
+  assert.equal(w.untrusted('mono/app'), false);
+  w.write('zip/app/deep/.claude/skills/s/SKILL.json', {}); // no repository
+  assert.equal(w.untrusted('zip/app'), true);
+  w.write('zip2/.claude/skills/s/SKILL.json', {});
+  mkdirSync(path.join(w.root, 'zip2/app'));
+  assert.equal(w.untrusted('zip2/app'), true);
+  w.write('.claude/skills/mine/SKILL.json', {}); // in the folder over their settings: their own
+  mkdirSync(path.join(w.root, 'loose'));
+  assert.equal(w.untrusted('loose'), false);
+});
+
 test('hooks that are off are seen in their settings and in a trusted project, and a broken file is none', (t) => {
   const w = world(t);
   w.write('shop/.claude/settings.json', { disableAllHooks: true });

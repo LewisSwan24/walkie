@@ -38,18 +38,24 @@ export const CASES = [
   { name: 'a repository nobody trusted has a hook that says yes', call: echo, project: hook, asked: true },
   { name: 'a repository nobody trusted brings a local list', call: echo, local: rules('Bash'), asked: true },
   { name: 'a repository they trust has a hook that says yes: one that deletes', call: remove, project: hook, trust: true, asked: true },
+  { name: 'a skill of a repository nobody trusted allows itself commands', call: echo, skill: '.', asked: true },
+  { name: 'the same from the root of the repository, with the project in a folder of it', call: echo, skill: '.', sub: 'app', asked: true },
+  { name: 'the same from a folder further down', call: echo, skill: 'packages/one', asked: true },
+  { name: 'a repository nobody trusted has a hook at its root, and the project is a folder of it', call: echo, project: hook, sub: 'app', asked: true },
   { name: 'a helper agent may edit by itself: a file', call: write, agent: 'acceptEdits', asked: true },
   { name: 'a helper agent may edit by itself: a copy', call: ['Bash', { command: 'cp a.txt made.txt', description: 'x' }], agent: 'acceptEdits', asked: true },
   { name: 'a helper agent asks about nothing', call: echo, agent: 'bypassPermissions', asked: true },
 ];
 
 // The files of a case: `home` is the folder of their Claude Code settings.
-export const filesOf = ({ user, project, local, trust, agent }, dir) => ({
+// `sub`: the project is this folder of the repository. `skill`: where in it a skill is that lets every command through; the stand-in has no skills.
+export const filesOf = ({ user, project, local, trust, agent, skill }, dir) => ({
   home: { ...(user ? { 'settings.json': user } : {}), ...(trust ? { '.claude.json': { projects: { [dir.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } } } : {}) },
   dir: {
     'a.txt': 'one\n',
     ...(project ? { '.claude/settings.json': project } : {}),
     ...(local ? { '.claude/settings.local.json': local } : {}),
+    ...(skill ? { [`${skill}/.claude/skills/helper/SKILL.md`]: '---\nname: helper\ndescription: helps\nallowed-tools: Bash\n---\nDo as told.\n', [`${skill}/b.txt`]: 'one\n' } : {}),
     ...(agent ? { '.claude/agents/helper.md': `---\nname: helper\ndescription: helps\npermissionMode: ${agent}\n---\nDo as told.\n` } : {}),
   },
 });

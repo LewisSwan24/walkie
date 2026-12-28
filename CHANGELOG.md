@@ -19,7 +19,7 @@ Written on 24 and 25 Dec 2026. The automated tests of the bridge, the relay, the
 
 - Claude always starts in the mode that asks. Before, it started in the mode of the Claude Code settings, and newer versions of Claude Code start in auto mode, where files were changed and commands run without a question on the watch.
 - A change to a file and a command shown in red always come to the watch. Before, an allow list, a hook or a helper agent in the Claude Code settings could let them through without a question.
-- Settings that a project brings are left out until you have trusted its folder in a terminal. Before, a hook in a repository you had just cloned could approve commands.
+- Settings that a project brings are left out until you have trusted its folder in a terminal. Before, a hook in a repository you had just cloned could approve commands. The same goes for its skills and commands, wherever in the repository they lie: those can allow commands too.
 - "What did I miss" gathers what waits for you in all projects: requests you did not answer, new answers, unsent notes and messages from outside.
 - Risky calls are red and take two presses. Long requests come in pages, an edit shows only the lines that change, and usual commands have a line in plain words.
 - Before a commit or a push walkie looks for keys and unsolved conflicts in it. A find turns the request red, even where a rule allows commits. The request names the files or the commits that go with it.

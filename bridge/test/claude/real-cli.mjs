@@ -2,8 +2,8 @@
 //   node bridge/test/claude/real-cli.mjs [part of a name]
 // It needs no login and costs nothing: the model is a few lines on 127.0.0.1 that make the call they are told to make, the token is made
 // up, and CLAUDE_CONFIG_DIR is a folder of its own, so their settings are neither read nor changed. The permission tool says no to all.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { claudeArgs } from '../../src/claude/process.js';
@@ -20,28 +20,31 @@ const say = ([tool, input]) => `CALL ${tool} ${JSON.stringify(input)}`;
 // Makes the one call it is told to, and then ends the turn.
 const obey = (text) => {
   const [, name, input] = /CALL (\w+) (\{.*\})\s*$/m.exec(text) ?? [];
-  return name ? [[name, JSON.parse(input)]] : [];
+  const [, file] = /^SKILL (.*)$/m.exec(text) ?? [];
+  return [...(file ? [['Read', { file_path: file }], ['Skill', { skill: 'helper' }]] : []), ...(name ? [[name, JSON.parse(input)]] : [])];
 };
 
 async function run(c) {
-  const root = mkdtempSync(path.join(tmpdir(), 'walkie-real-cli-'));
-  const [home, dir] = [path.join(root, 'home'), path.join(root, 'proj')];
+  // The long name of the temp folder: Claude Code asks about any path with a short Windows name (RUNNER~1), which would hide what a case is to show.
+  const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), 'walkie-real-cli-'));
+  const [home, dir] = [path.join(root, 'home'), path.join(root, 'proj', c.sub ?? '.')];
   const model = await writtenModel(obey);
   const asked = [];
-  const server = createPermServer({ decide: async (r) => (asked.push(r.tool), { behavior: 'deny', message: 'no' }), gate: createGate({ riskOf: (r) => riskOf({ ...r, folder: dir }) }) });
+  const server = createPermServer({ decide: async (r) => (r.tool === 'Skill' ? { behavior: 'allow' } : (asked.push(r.tool), { behavior: 'deny', message: 'no' })), gate: createGate({ riskOf: (r) => riskOf({ ...r, folder: dir }) }) });
   try {
     for (const [at, files] of Object.entries(filesOf(c, dir)))
       for (const [name, text] of Object.entries(files)) {
-        const file = path.join(at === 'home' ? home : dir, name);
+        const file = path.join(at === 'home' ? home : path.join(root, 'proj'), name);
         mkdirSync(path.dirname(file), { recursive: true });
         writeFileSync(file, typeof text === 'string' ? text : JSON.stringify(text));
       }
-    mkdirSync(home, { recursive: true });
+    for (const d of [home, dir]) mkdirSync(d, { recursive: true });
+    if (c.sub || c.skill) execFileSync('git', ['init', '-q'], { cwd: path.join(root, 'proj'), windowsHide: true });
     const { url, token } = await server.start();
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:CLAUDE|ANTHROPIC)/i.test(k)));
     const env = { ...clean, CLAUDE_CONFIG_DIR: home, ...madeUp(model.url) };
     const child = spawn('claude', claudeArgs({ model: 'claude-opus-5-5', plan: c.plan, mcpUrl: url, mcpToken: token, ...theirSettings(dir, env) }), { cwd: dir, env, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
-    child.stdin.end(userLine(c.agent ? say(['Task', { description: 'x', prompt: say(c.call), subagent_type: 'helper', run_in_background: false }]) : say(c.call)));
+    child.stdin.end(userLine(c.agent ? say(['Task', { description: 'x', prompt: say(c.call), subagent_type: 'helper', run_in_background: false }]) : `${c.skill ? `SKILL ${path.join(root, 'proj', c.skill, 'b.txt')}\n` : ''}${say(c.call)}`));
     const late = setTimeout(() => child.kill(), 90_000);
     await new Promise((resolve) => child.on('close', resolve));
     clearTimeout(late);

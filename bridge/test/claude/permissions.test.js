@@ -25,12 +25,13 @@ function put(at, files) {
 async function askedAbout(t, c) {
   const root = mkdtempSync(path.join(tmpdir(), 'walkie-settings-'));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  const [home, dir] = [path.join(root, 'home'), path.join(root, 'proj')];
+  const [home, dir] = [path.join(root, 'home'), path.join(root, 'proj', c.sub ?? '.')];
   mkdirSync(home);
-  mkdirSync(dir);
+  mkdirSync(dir, { recursive: true });
+  if (c.sub) mkdirSync(path.join(root, 'proj', '.git'));
   const files = filesOf(c, dir);
   put(home, files.home);
-  put(dir, files.dir);
+  put(path.join(root, 'proj'), files.dir);
   const asked = [];
   const server = createPermServer({ decide: async (r) => (asked.push(r.tool), { behavior: 'deny', message: 'no' }), gate: createGate({ riskOf: (r) => riskOf({ ...r, folder: dir }) }) });
   const { url, token } = await server.start();
@@ -44,7 +45,7 @@ async function askedAbout(t, c) {
   return { said, came: { asked: asked.length > 0, ran: existsSync(path.join(dir, 'made.txt')) } };
 }
 
-for (const c of CASES)
+for (const c of CASES.filter((x) => !x.skill))
   test(`${c.name}: ${c.asked ? 'the watch is asked' : 'as in a terminal'}`, async (t) => {
     const { came, said } = await askedAbout(t, c);
     assert.deepEqual(came, { asked: c.asked, ran: !c.asked }, said);
